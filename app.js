@@ -1106,3 +1106,104 @@ if (btnDictarVozEl) {
     rec.start();
   });
 }
+
+
+// v28: Guardado y recuperación de borrador en localStorage
+const DRAFT_STORAGE = "plv_diligencias_draft_v1";
+const btnGuardarBorradorEl = document.getElementById("btnGuardarBorrador");
+
+function serializarBorrador() {
+  return {
+    savedAt: new Date().toISOString(),
+    numSire: numSireEl ? numSireEl.value : "",
+    fechaCreacion: fechaCreacionEl ? fechaCreacionEl.value : "",
+    fechaActuacion: fechaActuacionEl ? fechaActuacionEl.value : "",
+    lugarHechos: lugarHechosEl ? lugarHechosEl.value : "",
+    dependenciaTxt: dependenciaTxtEl ? dependenciaTxtEl.value : "",
+    tipoActuacion: tipoActuacionEl ? tipoActuacionEl.value : "",
+    indicativos: [...indicativos],
+    nips: [...nips],
+    personas: personas.map((p) => ({ ...p })),
+    vehiculos: vehiculos.map((v) => ({ ...v })),
+    efectosIntervenidos: efectosIntervenidosEl ? efectosIntervenidosEl.value : "",
+    normativaRef: normativaRefEl ? normativaRefEl.value : "",
+    piePaginaDestino: piePaginaDestinoEl ? piePaginaDestinoEl.value : "",
+    dictadoIntervencion: dictadoIntervencionEl ? dictadoIntervencionEl.value : "",
+    minutaFinal: minutaFinalEl ? minutaFinalEl.value : "",
+  };
+}
+
+function guardarBorradorLocal(silencioso = false) {
+  try {
+    const payload = serializarBorrador();
+    localStorage.setItem(DRAFT_STORAGE, JSON.stringify(payload));
+    if (!silencioso) {
+      const hora = new Date(payload.savedAt).toLocaleTimeString("es-ES", {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+      setStatus(`Borrador guardado en este dispositivo a las ${hora}.`, "ok");
+    }
+  } catch (err) {
+    if (!silencioso) {
+      setStatus(`No se pudo guardar el borrador: ${err.message}`, "error");
+    }
+  }
+}
+
+function restaurarBorradorLocal() {
+  try {
+    const raw = localStorage.getItem(DRAFT_STORAGE);
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== "object") return;
+
+    if (numSireEl && typeof data.numSire === "string") numSireEl.value = data.numSire;
+    if (fechaCreacionEl && data.fechaCreacion) fechaCreacionEl.value = data.fechaCreacion;
+    if (fechaActuacionEl && typeof data.fechaActuacion === "string") fechaActuacionEl.value = data.fechaActuacion;
+    if (lugarHechosEl && typeof data.lugarHechos === "string") lugarHechosEl.value = data.lugarHechos;
+    if (dependenciaTxtEl && typeof data.dependenciaTxt === "string") dependenciaTxtEl.value = data.dependenciaTxt;
+    if (tipoActuacionEl && typeof data.tipoActuacion === "string") tipoActuacionEl.value = data.tipoActuacion;
+    if (efectosIntervenidosEl && typeof data.efectosIntervenidos === "string") efectosIntervenidosEl.value = data.efectosIntervenidos;
+    if (normativaRefEl && typeof data.normativaRef === "string") normativaRefEl.value = data.normativaRef;
+    if (piePaginaDestinoEl && typeof data.piePaginaDestino === "string") piePaginaDestinoEl.value = data.piePaginaDestino;
+    if (dictadoIntervencionEl && typeof data.dictadoIntervencion === "string") dictadoIntervencionEl.value = data.dictadoIntervencion;
+    if (minutaFinalEl && typeof data.minutaFinal === "string") minutaFinalEl.value = data.minutaFinal;
+
+    indicativos = Array.isArray(data.indicativos) ? [...data.indicativos] : [];
+    nips = Array.isArray(data.nips) ? [...data.nips] : [];
+    personas = Array.isArray(data.personas) ? data.personas.map((p) => ({ ...p })) : [];
+    vehiculos = Array.isArray(data.vehiculos) ? data.vehiculos.map((v) => ({ ...v })) : [];
+
+    renderChips(indicativos, indicativosListEl);
+    renderChips(nips, nipsListEl);
+    renderPersonas();
+    renderVehiculos();
+
+    const tieneAlgo =
+      data.numSire || data.lugarHechos || data.tipoActuacion || data.dictadoIntervencion ||
+      data.minutaFinal || indicativos.length || nips.length || personas.length || vehiculos.length;
+
+    if (tieneAlgo) {
+      const hora = data.savedAt
+        ? new Date(data.savedAt).toLocaleString("es-ES", {
+            day: "2-digit",
+            month: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+          })
+        : "";
+      setStatus(`Borrador recuperado${hora ? ` (guardado el ${hora})` : ""}. Puedes seguir editándolo.`, "info");
+    }
+  } catch (_) {}
+}
+
+if (btnGuardarBorradorEl) {
+  btnGuardarBorradorEl.addEventListener("click", () => guardarBorradorLocal(false));
+}
+
+btnLimpiar.addEventListener("click", () => {
+  localStorage.removeItem(DRAFT_STORAGE);
+}, true);
+
+restaurarBorradorLocal();
