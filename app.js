@@ -724,8 +724,8 @@ function construirParrafosCabeceraDiligencia() {
   const indicativosStr = obtenerIndicativosTexto();
   const lugarStr = (lugarHechosEl.value || "").trim() || "[LUGAR DE LOS HECHOS]";
 
-  const p1 = `En Valencia, siendo las ${fechaInicio} horas (inicio de diligencia), en dependencias de la ${dependencia}, ${agentesTexto} por medio de la presente, HACEN CONSTAR:`;
-  const p2 = `Que siendo las ${horaServicio} horas del servicio (${fechaServicioStr}) y mientras los agentes anteriormente nombrados realizaban servicio de patrulla con indicativo ${indicativosStr} desde la sala CISE comisionan a esta dotación policial en ${lugarStr}, informando de los hechos que a continuación se detallan.`;
+  const p1 = `En Valencia, siendo las ${fechaInicio} horas, en dependencias de la ${dependencia}, ${agentesTexto} por medio de la presente, HACEN CONSTAR:`;
+  const p2 = `Que siendo las ${horaServicio} horas del servicio del día ${fechaServicioStr} y mientras los agentes anteriormente nombrados realizaban servicio de patrulla con indicativo ${indicativosStr} desde la sala CISE comisionan a esta dotación policial en ${lugarStr}, informando de los hechos que a continuación se detallan.`;
   return { p1, p2 };
 }
 
@@ -806,7 +806,10 @@ btnExportWord.addEventListener("click", async () => {
   const { p1, p2 } = construirParrafosCabeceraDiligencia();
   const children = [
     p(`SIRE: ${numSireEl.value.trim() || "—"}`, { bold: true, alignment: AlignmentType.RIGHT }),
-    p("DILIGENCIA A PREVENCIÓN.", { bold: true, alignment: AlignmentType.LEFT }),
+    p(
+      `DILIGENCIAS A PREVENCIÓN POR ${(tipoActuacionEl.value || "").trim() || "[DELITO]"}.`,
+      { bold: true, alignment: AlignmentType.LEFT }
+    ),
     p(p1),
     p(p2),
   ];
@@ -850,8 +853,6 @@ btnExportWord.addEventListener("click", async () => {
   }
 
   const textoPie = (piePaginaDestinoEl?.value || "").trim() || "A/A COMISARIA POLICIA NACIONAL MARITIMO (Valencia)";
-  children.push(p("", { alignment: AlignmentType.LEFT }));
-  children.push(p(textoPie, { bold: true, alignment: AlignmentType.CENTER }));
 
   const footerDoc = new Footer({
     children: [
