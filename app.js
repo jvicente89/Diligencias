@@ -830,6 +830,15 @@ btnGenerarIA.addEventListener("click", async () => {
     return;
   }
 
+  const filiacionesDetalle = personas.length
+    ? personas
+        .map((per, idx) => {
+          const fil = formatearFiliacionTextoPlano(per);
+          return `${idx + 1}. Condición: ${per.rol} | Filiación completa: ${fil}`;
+        })
+        .join("\n")
+    : "Ninguna persona identificada.";
+
   const contexto = [
     `SIRE: ${numSireEl.value.trim() || "—"}`,
     `Tipo de delito / diligencia: ${tipoDelitoTexto}`,
@@ -838,11 +847,14 @@ btnGenerarIA.addEventListener("click", async () => {
     `Indicativos: ${obtenerIndicativosTexto()}`,
     `Agentes (NIP/NIF): ${obtenerNipsTexto()}`,
     `Nº personas identificadas: ${personas.length}`,
-    personas.length
-      ? "Filiaciones formateadas (respeta exactamente y omite campos ausentes):\n" +
-        personas.map((per) => `- [${per.rol}] ${formatearFiliacionTextoPlano(per)}`).join("\n")
-      : "Filiaciones: ninguna",
+    `Personas identificadas (integrar OBLIGATORIAMENTE en el relato cuando se mencionen o identifiquen):\n${filiacionesDetalle}`,
     `Nº vehículos: ${vehiculos.length}`,
+    vehiculos.length
+      ? "Vehículos:\n" +
+        vehiculos
+          .map((v) => `- Matrícula: ${v.matricula || "—"} | ${v.marca || ""} ${v.modelo || ""} | Color: ${v.color || "—"} | Obs: ${v.obs || "—"}`)
+          .join("\n")
+      : "Vehículos: ninguno",
     `Efectos: ${efectosIntervenidosEl.value.trim() || "—"}`,
     `Normativa: ${normativaRefEl.value.trim() || "—"}`,
   ].join("\n");
@@ -853,9 +865,11 @@ btnGenerarIA.addEventListener("click", async () => {
     "OBLIGATORIO: Comienza EXACTAMENTE con estos dos párrafos literales:\n" +
     p1 + "\n\n" + p2 + "\n\n" +
     "A continuación, desarrolla el relato objetivo a partir del dictado de la intervención y los datos estructurados. " +
-    "Reglas: 1) Respeta estrictamente los hechos dictados y no inventes datos; usa '[NO CONSTA]' si falta información. " +
-    "2) Tercera persona impersonal y orden sintáctico claro. " +
-    "3) No añadas firmas al final (se añaden automáticamente con los NIP). Sin saludos ni comentarios.\n\n" +
+    "Reglas OBLIGATORIAS:\n" +
+    "1) Respeta estrictamente los hechos dictados y no inventes datos; usa '[NO CONSTA]' si falta información.\n" +
+    "2) Cada vez que el dictado mencione a una persona, quién dice ser, requirente, testigo, identificado o implicado, INCORPORA DENTRO DE LA MINUTA su condición y su filiación completa tal como figura en 'Personas identificadas' (nombre, documento, fecha de nacimiento en letras, domicilio, teléfono y observaciones si constan, omitiendo solo los datos vacíos). No dejes la filiación fuera del relato.\n" +
+    "3) Tercera persona impersonal y orden sintáctico claro.\n" +
+    "4) No añadas firmas al final (se añaden automáticamente con los NIP). Sin saludos ni comentarios.\n\n" +
     "Datos estructurados:\n" + contexto +
     "\n\nDictado de la intervención:\n" + dictado;
 
@@ -873,8 +887,20 @@ btnGenerarIA.addEventListener("click", async () => {
 });
 
 // Exportar Word (.docx) en Times New Roman 12
+
+async function cargarLogoComisariaBytes() {
+  try {
+    const res = await fetch("logo_comisaria.png");
+    if (!res.ok) return null;
+    const buf = await res.arrayBuffer();
+    return new Uint8Array(buf);
+  } catch (_) {
+    return null;
+  }
+}
+
 btnExportWord.addEventListener("click", async () => {
-  const { Document, Packer, Paragraph, TextRun, AlignmentType, Footer } = window.docx;
+  const { Document, Packer, Paragraph, TextRun, AlignmentType, Footer, Header, ImageRun, Table, TableRow, TableCell, WidthType, BorderStyle } = window.docx;
   const font = "Times New Roman";
   const size = 24;
 
@@ -885,9 +911,52 @@ btnExportWord.addEventListener("click", async () => {
       children: [new TextRun({ text: texto, font, size, bold: !!opts.bold })],
     });
 
+  const logoBytes = await cargarLogoComisariaBytes();
+  const sireTexto = `SIRE: ${numSireEl.value.trim() || "—"}`;
+  const noBorder = { style: BorderStyle.NONE, size: 0, color: "auto" };
+
+  const headerCells = [
+    new TableCell({
+      width: { size: 55, type: WidthType.PERCENTAGE },
+      borders: { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder },
+      children: [
+        new Paragraph({
+          alignment: AlignmentType.LEFT,
+          children: logoBytes
+            ? [
+                new ImageRun({
+                  data: logoBytes,
+                  transformation: { width: 195, height: 47 },
+                }),
+              ]
+            : [new TextRun({ text: "7ª COMISARÍA MARÍTIM", font, size: 22, bold: true })],
+        }),
+      ],
+    }),
+    new TableCell({
+      width: { size: 45, type: WidthType.PERCENTAGE },
+      borders: { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder },
+      verticalAlign: "center",
+      children: [
+        new Paragraph({
+          alignment: AlignmentType.RIGHT,
+          children: [new TextRun({ text: sireTexto, font, size, bold: true })],
+        }),
+      ],
+    }),
+  ];
+
+  const headerDoc = new Header({
+    children: [
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: [new TableRow({ children: headerCells })],
+      }),
+    ],
+  });
+
   const { p1, p2 } = construirParrafosCabeceraDiligencia();
   const children = [
-    p(`SIRE: ${numSireEl.value.trim() || "—"}`, { bold: true, alignment: AlignmentType.RIGHT }),
     p(
       `DILIGENCIAS A PREVENCIÓN POR ${(tipoActuacionEl.value || "").trim() || "[DELITO]"}.`,
       { bold: true, alignment: AlignmentType.LEFT }
@@ -959,6 +1028,10 @@ btnExportWord.addEventListener("click", async () => {
               footer: 720,
             },
           },
+        },
+        headers: {
+          default: headerDoc,
+          first: headerDoc,
         },
         children,
         footers: {
