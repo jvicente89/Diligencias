@@ -65,6 +65,7 @@ const fechaCreacionEl = document.getElementById("fechaCreacion");
 const fechaActuacionEl = document.getElementById("fechaActuacion");
 const lugarHechosEl = document.getElementById("lugarHechos");
 const tipoActuacionEl = document.getElementById("tipoActuacion");
+const dependenciaTxtEl = document.getElementById("dependenciaTxt");
 
 // Catálogo de delitos (Código Penal / diligencias policiales) para autocompletado
 const DELITOS_CATALOGO = [
@@ -171,6 +172,8 @@ const personaDniEl = document.getElementById("personaDni");
 const personaNombreEl = document.getElementById("personaNombre");
 const personaDomicilioEl = document.getElementById("personaDomicilio");
 const personaObsEl = document.getElementById("personaObs");
+const personaNacimientoEl = document.getElementById("personaNacimiento");
+const personaTelefonoEl = document.getElementById("personaTelefono");
 const btnAddPersona = document.getElementById("btnAddPersona");
 const personasListEl = document.getElementById("personasList");
 
@@ -185,6 +188,7 @@ const vehiculosListEl = document.getElementById("vehiculosList");
 
 const efectosIntervenidosEl = document.getElementById("efectosIntervenidos");
 const normativaRefEl = document.getElementById("normativaRef");
+const piePaginaDestinoEl = document.getElementById("piePaginaDestino");
 
 const dictadoIntervencionEl = document.getElementById("dictadoIntervencion");
 const minutaFinalEl = document.getElementById("minutaFinal");
@@ -314,12 +318,66 @@ nipInputEl.addEventListener("keydown", (e) => {
 });
 
 // Listas de personas y vehículos
+
+function detectarTipoDocumento(docRaw) {
+  const limpio = (docRaw || "").trim().toUpperCase().replace(/\s+/g, "");
+  if (!limpio) return null;
+  if (/^[XYZ][0-9]{7}[A-Z]$/.test(limpio)) return { tipo: "NIE", valor: limpio };
+  if (/^[0-9]{8}[A-Z]$/.test(limpio)) return { tipo: "DNI", valor: limpio };
+  if (/^(PAS|PASAPORTE)[:\s-]?/i.test(docRaw || "")) {
+    return { tipo: "Pasaporte", valor: docRaw.replace(/^(PAS|PASAPORTE)[:\s-]*/i, "").trim().toUpperCase() };
+  }
+  if (/^[A-Z]{2,3}[0-9]{5,7}$/.test(limpio)) return { tipo: "Pasaporte", valor: limpio };
+  return { tipo: "Documento", valor: docRaw.trim().toUpperCase() };
+}
+
+function formatearFiliacionPersona(per) {
+  const partes = [];
+  const nombre = (per.nombre || "").trim();
+  if (nombre) partes.push(`**${nombre}**`);
+
+  const docInfo = detectarTipoDocumento(per.dni);
+  if (docInfo && docInfo.valor) {
+    partes.push(`con ${docInfo.tipo} **${docInfo.valor}**`);
+  }
+
+  const nac = (per.nacimiento || "").trim();
+  if (nac) partes.push(`nacido ${nac}`);
+
+  const dom = (per.domicilio || "").trim();
+  if (dom) partes.push(`con domicilio en ${dom}`);
+
+  const tel = (per.telefono || "").trim();
+  const obs = (per.obs || "").trim();
+
+  if (tel && obs) {
+    partes.push(`y número de teléfono ${tel}`);
+    partes.push(`(${obs})`);
+  } else if (tel) {
+    partes.push(`y número de teléfono ${tel}`);
+  } else if (obs) {
+    if (/tel[eé]fono|tfno|m[oó]vil/i.test(obs)) {
+      partes.push(`y ${obs}`);
+    } else if (/^[0-9+\s]{7,}$/.test(obs)) {
+      partes.push(`y número de teléfono ${obs}`);
+    } else {
+      partes.push(`(${obs})`);
+    }
+  }
+
+  return partes.join(", ").replace(", con ", " con ").replace(", nacido ", ", nacido ");
+}
+
+function formatearFiliacionTextoPlano(per) {
+  return formatearFiliacionPersona(per).replace(/\*\*/g, "");
+}
+
 function renderPersonas() {
   personasListEl.innerHTML = "";
   personas.forEach((p, i) => {
     const div = document.createElement("div");
     div.className = "record-card";
-    div.innerHTML = `<span><strong>${p.rol}:</strong> ${p.nombre || "—"} (${p.dni || "sin doc"}) · ${p.domicilio || "sin dom."}</span>`;
+    div.innerHTML = `<span><strong>${p.rol}:</strong> ${formatearFiliacionTextoPlano(p)}</span>`;
     const btn = document.createElement("button");
     btn.type = "button";
     btn.textContent = "Quitar";
@@ -337,7 +395,9 @@ btnAddPersona.addEventListener("click", () => {
     rol: personaRolEl.value,
     dni: personaDniEl.value.trim(),
     nombre: personaNombreEl.value.trim(),
+    nacimiento: personaNacimientoEl ? personaNacimientoEl.value.trim() : "",
     domicilio: personaDomicilioEl.value.trim(),
+    telefono: personaTelefonoEl ? personaTelefonoEl.value.trim() : "",
     obs: personaObsEl.value.trim(),
   };
   if (!p.nombre && !p.dni) {
@@ -347,7 +407,9 @@ btnAddPersona.addEventListener("click", () => {
   personas.push(p);
   personaDniEl.value = "";
   personaNombreEl.value = "";
+  if (personaNacimientoEl) personaNacimientoEl.value = "";
   personaDomicilioEl.value = "";
+  if (personaTelefonoEl) personaTelefonoEl.value = "";
   personaObsEl.value = "";
   renderPersonas();
 });
@@ -616,6 +678,57 @@ camVehiculoInputEl.addEventListener("change", async (e) => {
 });
 
 // Redactar minuta jurídica con IA (sin filiaciones sensibles)
+
+function formatearFechaActuacion(valorDatetimeLocal) {
+  if (!valorDatetimeLocal) return "[FECHA Y HORA DEL SERVICIO]";
+  const d = new Date(valorDatetimeLocal);
+  if (Number.isNaN(d.getTime())) return valorDatetimeLocal;
+  const fecha = d.toLocaleDateString("es-ES", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  const hora = d.toLocaleTimeString("es-ES", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return `${fecha} a las ${hora} horas`;
+}
+
+function obtenerIndicativosTexto() {
+  return indicativos.length ? indicativos.join(", ") : "[INDICATIVO]";
+}
+
+function obtenerNipsTexto() {
+  return nips.length ? nips.join(", ") : "[NIP]";
+}
+
+function formatearAgentesConNip() {
+  if (!nips.length) return "los agentes con NIP [NIP]";
+  const partes = nips.map((nip) => {
+    const limpio = nip.replace(/^NIP\s*/i, "").trim();
+    return `el Agente con NIP ${limpio}`;
+  });
+  if (partes.length === 1) return partes[0];
+  return partes.slice(0, -1).join(", ") + " y " + partes[partes.length - 1];
+}
+
+function construirParrafosCabeceraDiligencia() {
+  const fechaInicio = fechaCreacionEl.value || "[FECHA INICIO AUTO]";
+  const dependencia = (dependenciaTxtEl?.value || "").trim() || "7ª Comisaría de Proximidad de Policía Local de Valencia sita en Plaza Semana Santa Marinera nº 10";
+  const agentesTexto = formatearAgentesConNip();
+  const horaServicio = fechaActuacionEl.value
+    ? new Date(fechaActuacionEl.value).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })
+    : "[HORA SERVICIO]";
+  const fechaServicioStr = formatearFechaActuacion(fechaActuacionEl.value);
+  const indicativosStr = obtenerIndicativosTexto();
+  const lugarStr = (lugarHechosEl.value || "").trim() || "[LUGAR DE LOS HECHOS]";
+
+  const p1 = `En Valencia, siendo las ${fechaInicio} horas (inicio de diligencia), en dependencias de la ${dependencia}, ${agentesTexto} por medio de la presente, HACEN CONSTAR:`;
+  const p2 = `Que siendo las ${horaServicio} horas del servicio (${fechaServicioStr}) y mientras los agentes anteriormente nombrados realizaban servicio de patrulla con indicativo ${indicativosStr} desde la sala CISE comisionan a esta dotación policial en ${lugarStr}, informando de los hechos que a continuación se detallan.`;
+  return { p1, p2 };
+}
+
 btnGenerarIA.addEventListener("click", async () => {
   const apiKey = localStorage.getItem(API_KEY_STORAGE);
   if (!apiKey) {
@@ -643,17 +756,24 @@ btnGenerarIA.addEventListener("click", async () => {
     `Indicativos: ${obtenerIndicativosTexto()}`,
     `Agentes (NIP/NIF): ${obtenerNipsTexto()}`,
     `Nº personas identificadas: ${personas.length}`,
+    personas.length
+      ? "Filiaciones formateadas (respeta exactamente y omite campos ausentes):\n" +
+        personas.map((per) => `- [${per.rol}] ${formatearFiliacionTextoPlano(per)}`).join("\n")
+      : "Filiaciones: ninguna",
     `Nº vehículos: ${vehiculos.length}`,
     `Efectos: ${efectosIntervenidosEl.value.trim() || "—"}`,
     `Normativa: ${normativaRefEl.value.trim() || "—"}`,
   ].join("\n");
 
+  const { p1, p2 } = construirParrafosCabeceraDiligencia();
   const prompt =
-    "A partir del dictado de la intervención y los datos estructurados, redacta una minuta policial provisional en español formal (Policía Local de Valencia). " +
+    "Redacta una diligencia a prevención de Policía Local de Valencia. " +
+    "OBLIGATORIO: Comienza EXACTAMENTE con estos dos párrafos literales:\n" +
+    p1 + "\n\n" + p2 + "\n\n" +
+    "A continuación, desarrolla el relato objetivo a partir del dictado de la intervención y los datos estructurados. " +
     "Reglas: 1) Respeta estrictamente los hechos dictados y no inventes datos; usa '[NO CONSTA]' si falta información. " +
-    "2) Tercera persona impersonal y lenguaje objetivo. " +
-    "3) Estructura provisional clara (Antecedentes, Cronología, Actuaciones, Efectos/Dación de cuenta), sabiendo que el formato definitivo del texto y de los datos se ajustará más adelante. " +
-    "4) Sin saludos ni comentarios.\n\n" +
+    "2) Tercera persona impersonal y orden sintáctico claro. " +
+    "3) No añadas firmas al final (se añaden automáticamente con los NIP). Sin saludos ni comentarios.\n\n" +
     "Datos estructurados:\n" + contexto +
     "\n\nDictado de la intervención:\n" + dictado;
 
@@ -672,7 +792,7 @@ btnGenerarIA.addEventListener("click", async () => {
 
 // Exportar Word (.docx) en Times New Roman 12
 btnExportWord.addEventListener("click", async () => {
-  const { Document, Packer, Paragraph, TextRun, AlignmentType } = window.docx;
+  const { Document, Packer, Paragraph, TextRun, AlignmentType, Footer } = window.docx;
   const font = "Times New Roman";
   const size = 24;
 
@@ -683,25 +803,18 @@ btnExportWord.addEventListener("click", async () => {
       children: [new TextRun({ text: texto, font, size, bold: !!opts.bold })],
     });
 
+  const { p1, p2 } = construirParrafosCabeceraDiligencia();
   const children = [
-    p("DILIGENCIA DE PREVENCIÓN", { bold: true, alignment: AlignmentType.CENTER }),
-    p(`Nº SIRE / Expediente: ${numSireEl.value.trim() || "—"}`, { alignment: AlignmentType.LEFT }),
-    p(`Fecha de inicio del documento: ${fechaCreacionEl.value}`, { alignment: AlignmentType.LEFT }),
-    p(`Fecha y hora de la actuación: ${formatearFechaActuacion(fechaActuacionEl.value)}`, { alignment: AlignmentType.LEFT }),
-    p(`Lugar de los hechos: ${lugarHechosEl.value.trim() || "—"}`, { alignment: AlignmentType.LEFT }),
-    p(`Tipo de delito / diligencia: ${tipoActuacionEl.value.trim() || "—"}`, { alignment: AlignmentType.LEFT }),
-    p(`Indicativos: ${obtenerIndicativosTexto()}`, { alignment: AlignmentType.LEFT }),
-    p(`Agentes actuantes (NIP / NIF): ${obtenerNipsTexto()}`, { alignment: AlignmentType.LEFT }),
+    p(`SIRE: ${numSireEl.value.trim() || "—"}`, { bold: true, alignment: AlignmentType.RIGHT }),
+    p("DILIGENCIA A PREVENCIÓN.", { bold: true, alignment: AlignmentType.LEFT }),
+    p(p1),
+    p(p2),
   ];
 
   if (personas.length) {
     children.push(p("PERSONAS IDENTIFICADAS / IMPLICADAS:", { bold: true, alignment: AlignmentType.LEFT }));
     personas.forEach((per) => {
-      children.push(
-        p(`- ${per.rol}: ${per.nombre || "—"} | Doc: ${per.dni || "—"} | Domicilio: ${per.domicilio || "—"} | Obs: ${per.obs || "—"}`, {
-          alignment: AlignmentType.LEFT,
-        })
-      );
+      children.push(p(formatearFiliacionTextoPlano(per)));
     });
   }
 
@@ -725,10 +838,42 @@ btnExportWord.addEventListener("click", async () => {
     children.push(p(`NORMATIVA / REFERENCIA: ${normativaRefEl.value.trim()}`, { alignment: AlignmentType.LEFT }));
   }
 
-  children.push(p("EXPOSICIÓN DE LOS HECHOS:", { bold: true, alignment: AlignmentType.LEFT }));
-  (minutaFinalEl.value || "").split("\n").forEach((linea) => children.push(p(linea.trim())));
+  (minutaFinalEl.value || "").split("\n").forEach((linea) => {
+    const t = linea.trim();
+    if (t && t !== p1.trim() && t !== p2.trim()) children.push(p(t));
+  });
 
-  const doc = new Document({ sections: [{ properties: {}, children }] });
+  if (nips.length) {
+    children.push(p("", { alignment: AlignmentType.LEFT }));
+    const firmasLinea = nips.map((nip) => `AGENTE ${nip.replace(/^NIP\s*/i, "").trim()}`).join("          ");
+    children.push(p(firmasLinea, { bold: true, alignment: AlignmentType.CENTER }));
+  }
+
+  const textoPie = (piePaginaDestinoEl?.value || "").trim() || "A/A COMISARIA POLICIA NACIONAL MARITIMO (Valencia)";
+  children.push(p("", { alignment: AlignmentType.LEFT }));
+  children.push(p(textoPie, { bold: true, alignment: AlignmentType.CENTER }));
+
+  const footerDoc = new Footer({
+    children: [
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        children: [new TextRun({ text: textoPie, font, size: 20, bold: true })],
+      }),
+    ],
+  });
+
+  const doc = new Document({
+    sections: [
+      {
+        properties: {},
+        children,
+        footers: {
+          default: footerDoc,
+          first: footerDoc,
+        },
+      },
+    ],
+  });
   const blob = await Packer.toBlob(doc);
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -748,7 +893,7 @@ btnLimpiar.addEventListener("click", () => {
   renderChips(nips, nipsListEl);
   renderPersonas();
   renderVehiculos();
-  [numSireEl, fechaActuacionEl, lugarHechosEl, tipoActuacionEl, efectosIntervenidosEl, normativaRefEl, dictadoIntervencionEl, minutaFinalEl].forEach(
+  [numSireEl, fechaActuacionEl, lugarHechosEl, tipoActuacionEl, efectosIntervenidosEl, normativaRefEl, personaNacimientoEl, personaTelefonoEl, dictadoIntervencionEl, minutaFinalEl].forEach(
     (el) => (el.value = "")
   );
   setStatus("");

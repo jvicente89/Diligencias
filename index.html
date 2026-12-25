@@ -42,18 +42,22 @@
           <input type="text" id="numSire" placeholder="Ej. 2026/001234" />
         </div>
         <div class="field">
-          <label for="fechaCreacion">Inicio del texto (auto)</label>
+          <label for="fechaCreacion">Inicio del documento (auto)</label>
           <input type="text" id="fechaCreacion" readonly />
         </div>
         <div class="field">
-          <label for="fechaActuacion">Fecha y hora de actuación</label>
+          <label for="fechaActuacion">Fecha y hora de la actuación / servicio</label>
           <input type="datetime-local" id="fechaActuacion" />
         </div>
       </div>
       <div class="grid-2">
         <div class="field">
           <label for="lugarHechos">Lugar de los hechos (vía, número, barrio)</label>
-          <input type="text" id="lugarHechos" placeholder="Ej. Av. del Puerto, 45 · Poblats Marítims" />
+          <input type="text" id="lugarHechos" placeholder="Ej. Calle Poeta Mas i Ros, 3 · Poblats Marítims" />
+        </div>
+        <div class="field">
+          <label for="dependenciaTxt">Dependencia / Comisaría (para el 1.er párrafo)</label>
+          <input type="text" id="dependenciaTxt" value="7ª Comisaría de Proximidad de Policía Local de Valencia sita en Plaza Semana Santa Marinera nº 10" />
         </div>
         <div class="field autocomplete-field">
           <label for="tipoActuacion">Tipo de delito / diligencia (escribe para filtrar)</label>
@@ -141,7 +145,17 @@
           <input type="text" id="personaDomicilio" placeholder="Calle, número, localidad" />
         </div>
         <div class="field">
-          <label for="personaObs">Observaciones / teléfono</label>
+          <label for="personaTelefono">Teléfono (opcional)</label>
+          <input type="tel" id="personaTelefono" placeholder="Ej. 69458019" />
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="personaNacimiento">Fecha de nacimiento (opcional)</label>
+          <input type="text" id="personaNacimiento" placeholder="Ej. 14/01/2001" />
+        </div>
+        <div class="field">
+          <label for="personaObs">Observaciones (opcional)</label>
           <input type="text" id="personaObs" placeholder="Ej. Colaborador, sin incidencias" />
         </div>
       </div>
@@ -203,6 +217,10 @@
       <div class="field">
         <label for="normativaRef">Normativa / diligencias complementarias (revisar antes de emitir)</label>
         <input type="text" id="normativaRef" placeholder="Ej. LO 4/2015, Acta de intervención, dación de cuenta..." />
+      </div>
+      <div class="field">
+        <label for="piePaginaDestino">Pie de página / destino (última hoja, debajo de los NIP)</label>
+        <input type="text" id="piePaginaDestino" value="A/A COMISARIA POLICIA NACIONAL MARITIMO (Valencia)" />
       </div>
     </section>
 
