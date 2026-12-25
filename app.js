@@ -133,6 +133,13 @@ function formatearNacimientoEnLetras(nacRaw) {
 
 // Elementos DOM
 const numSireEl = document.getElementById("numSire");
+if (numSireEl) {
+  numSireEl.addEventListener("input", () => {
+    const limpio = numSireEl.value.replace(/\D+/g, "");
+    if (numSireEl.value !== limpio) numSireEl.value = limpio;
+  });
+}
+
 const fechaCreacionEl = document.getElementById("fechaCreacion");
 const fechaActuacionEl = document.getElementById("fechaActuacion");
 const lugarHechosEl = document.getElementById("lugarHechos");
