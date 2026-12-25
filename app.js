@@ -813,7 +813,7 @@ async function cargarLogoComisariaBytes() {
 }
 
 btnExportWord.addEventListener("click", async () => {
-  const { Document, Packer, Paragraph, TextRun, AlignmentType, Footer, Header } = window.docx;
+  const { Document, Packer, Paragraph, TextRun, AlignmentType, Footer, Header, ImageRun, Table, TableRow, TableCell, WidthType, BorderStyle } = window.docx;
   const font = "Times New Roman";
   const size = 24;
 
@@ -825,12 +825,51 @@ btnExportWord.addEventListener("click", async () => {
     });
 
   const sireTexto = `SIRE: ${numSireEl.value.trim() || "—"}`;
+  const logoBytes = await cargarLogoComisariaBytes();
+
+  const noBorder = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
+  const headerBorders = { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder };
+
+  const leftCellChildren = logoBytes
+    ? [
+        new Paragraph({
+          alignment: AlignmentType.LEFT,
+          children: [
+            new ImageRun({
+              data: logoBytes,
+              transformation: { width: 210, height: 62 },
+            }),
+          ],
+        }),
+      ]
+    : [new Paragraph({ text: "" })];
 
   const headerDoc = new Header({
     children: [
-      new Paragraph({
-        alignment: AlignmentType.RIGHT,
-        children: [new TextRun({ text: sireTexto, font, size, bold: true })],
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: [
+          new TableRow({
+            children: [
+              new TableCell({
+                width: { size: 55, type: WidthType.PERCENTAGE },
+                borders: headerBorders,
+                children: leftCellChildren,
+              }),
+              new TableCell({
+                width: { size: 45, type: WidthType.PERCENTAGE },
+                borders: headerBorders,
+                verticalAlign: "center",
+                children: [
+                  new Paragraph({
+                    alignment: AlignmentType.RIGHT,
+                    children: [new TextRun({ text: sireTexto, font, size, bold: true })],
+                  }),
+                ],
+              }),
+            ],
+          }),
+        ],
       }),
     ],
   });
