@@ -813,7 +813,130 @@ async function cargarLogoComisariaBytes() {
 }
 
 btnExportWord.addEventListener("click", async () => {
-  const { Document, Packer, Paragraph, TextRun, AlignmentType, Footer, Header, ImageRun, Table, TableRow, TableCell, WidthType, BorderStyle } = window.docx;
+  const { Document, Packer, Paragraph, TextRun, AlignmentType, Footer, Header, ImageRun, Table, TableRow, TableCell, WidthType, BorderStyle, TableLayout } = window.docx;
+  const font = "Times New Roman";
+  const size = 24;
+
+  const p = (texto, opts = {}) =>
+    new Paragraph({
+      alignment: opts.alignment || AlignmentType.JUSTIFIED,
+      spacing: { after: 150, line: 276 },
+      children: [new TextRun({ text: texto, font, size, bold: !!opts.bold })],
+    });
+
+  const sireTexto = `SIRE: ${numSireEl.value.trim() || "—"}`;
+  const logoBytes = await cargarLogoComisariaBytes();
+
+  // Ancho util A4 con margenes de 1134 twips (~2 cm): 11906 - 2268 = 9638 twips
+  const usableWidthDxa = 9638;
+  const leftWidthDxa = 5200;
+  const rightWidthDxa = usableWidthDxa - leftWidthDxa;
+  const noBorder = { style: BorderStyle.NONE, size: 0, color: "auto" };
+  const cellBorders = { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder };
+
+  const leftCellChildren = logoBytes
+    ? [
+        new Paragraph({
+          alignment: AlignmentType.LEFT,
+          spacing: { before: 0, after: 0, line: 240 },
+          children: [
+            new ImageRun({
+              data: logoBytes,
+              transformation: { width: 195, height: 57 },
+            }),
+          ],
+        }),
+      ]
+    : [new Paragraph({ spacing: { before: 0, after: 0 }, text: "" })];
+
+  const headerDoc = new Header({
+    children: [
+      new Table({
+        width: { size: usableWidthDxa, type: WidthType.DXA },
+        layout: TableLayout.FIXED,
+        columnWidths: [leftWidthDxa, rightWidthDxa],
+        borders: {
+          top: noBorder,
+          bottom: noBorder,
+          left: noBorder,
+          right: noBorder,
+          insideHorizontal: noBorder,
+          insideVertical: noBorder,
+        },
+        rows: [
+          new TableRow({
+            cantSplit: true,
+            children: [
+              new TableCell({
+                width: { size: leftWidthDxa, type: WidthType.DXA },
+                borders: cellBorders,
+                verticalAlign: "center",
+                margins: { top: 0, bottom: 0, left: 0, right: 120 },
+                children: leftCellChildren,
+              }),
+              new TableCell({
+                width: { size: rightWidthDxa, type: WidthType.DXA },
+                borders: cellBorders,
+                verticalAlign: "center",
+                margins: { top: 0, bottom: 0, left: 120, right: 0 },
+                children: [
+                  new Paragraph({
+                    alignment: AlignmentType.RIGHT,
+                    keepLines: true,
+                    spacing: { before: 0, after: 0, line: 240 },
+                    children: [new TextRun({ text: sireTexto, font, size, bold: true })],
+                  }),
+                ],
+              }),
+            ],
+          }),
+        ],
+      }),
+    ],
+  });
+
+  const { p1, p2 } = construirParrafosCabeceraDiligencia();
+  const prompt =
+    "Redacta una diligencia a prevención de Policía Local de Valencia. " +
+    "OBLIGATORIO: Comienza EXACTAMENTE con estos dos párrafos literales:\n" +
+    p1 + "\n\n" + p2 + "\n\n" +
+    "A continuación, desarrolla el relato objetivo a partir del dictado de la intervención y los datos estructurados. " +
+    "Reglas OBLIGATORIAS:\n" +
+    "1) Respeta estrictamente los hechos dictados y no inventes datos; usa '[NO CONSTA]' si falta información.\n" +
+    "2) Cada vez que el dictado mencione a una persona, quién dice ser, requirente, testigo, identificado o implicado, INCORPORA DENTRO DE LA MINUTA su condición y su filiación completa tal como figura en 'Personas identificadas' (nombre, documento, fecha de nacimiento en letras, domicilio, teléfono y observaciones si constan, omitiendo solo los datos vacíos). No dejes la filiación fuera del relato.\n" +
+    "3) Tercera persona impersonal y orden sintáctico claro.\n" +
+    "4) No añadas firmas al final (se añaden automáticamente con los NIP). Sin saludos ni comentarios.\n\n" +
+    "Datos estructurados:\n" + contexto +
+    "\n\nDictado de la intervención:\n" + dictado;
+
+  try {
+    const proveedorActivo = resolverProveedorActivo(apiKey);
+    const txt = await llamarProveedorTexto(prompt);
+    if (!txt) throw new Error("Respuesta vacía de la IA.");
+    minutaFinalEl.value = txt.trim();
+    setStatus(`Minuta redactada con ${nombreProveedor(proveedorActivo)}. Revísala antes de exportar.`, "ok");
+  } catch (err) {
+    setStatus(`Error: ${err.message}`, "error");
+  } finally {
+    btnGenerarIA.disabled = false;
+  }
+});
+
+// Exportar Word (.docx) en Times New Roman 12
+
+async function cargarLogoComisariaBytes() {
+  try {
+    const res = await fetch("logo_comisaria.png");
+    if (!res.ok) return null;
+    const buf = await res.arrayBuffer();
+    return new Uint8Array(buf);
+  } catch (_) {
+    return null;
+  }
+}
+
+btnExportWord.addEventListener("click", async () => {
+  const { Document, Packer, Paragraph, TextRun, AlignmentType, Footer, Header, ImageRun, Table, TableRow, TableCell, WidthType, BorderStyle, TableLayout } = window.docx;
   const font = "Times New Roman";
   const size = 24;
 
@@ -947,7 +1070,7 @@ btnExportWord.addEventListener("click", async () => {
     children: [
       new Paragraph({
         alignment: AlignmentType.CENTER,
-        spacing: { before: 240, after: 0 },
+        spacing: { before: 0, after: 0, line: 240 },
         children: [new TextRun({ text: textoPie, font, size: 20, bold: true })],
       }),
     ],
@@ -959,11 +1082,12 @@ btnExportWord.addEventListener("click", async () => {
         properties: {
           page: {
             margin: {
-              top: 1440,
-              right: 1440,
+              top: 1134,
+              right: 1134,
               bottom: 1440,
-              left: 1440,
-              footer: 720,
+              left: 1134,
+              header: 420,
+              footer: 520,
             },
           },
         },
