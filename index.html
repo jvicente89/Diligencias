@@ -311,22 +311,17 @@
         Tu clave se guarda únicamente en este dispositivo (<code>localStorage</code>) y nunca se sube a GitHub.
       </p>
       <div class="field">
-        <label for="apiProviderSelect">Proveedor IA (autodetección o manual)</label>
-        <select id="apiProviderSelect">
-          <option value="auto">Automático (detectar por API Key)</option>
-          <option value="gemini">Gemini (Google)</option>
-          <option value="openai">ChatGPT (OpenAI)</option>
-          <option value="claude">Claude (Anthropic)</option>
-        </select>
-        <small id="detectedProviderBadge" class="hint-text">Proveedor detectado: pendiente</small>
+        <label>Proveedor IA</label>
+        <input type="text" value="Gemini (Google) · Nivel gratuito (AI Studio)" readonly />
+        <small id="detectedProviderBadge" class="hint-text">Solo Gemini gratuito (sin facturación obligatoria)</small>
       </div>
       <div class="field">
-        <label for="apiKeyInput">API Key (Gemini AIza..., OpenAI sk-..., Claude sk-ant-...)</label>
-        <input type="password" id="apiKeyInput" placeholder="Pega aquí tu API Key" />
+        <label for="apiKeyInput">API Key de Gemini (AIza...)</label>
+        <input type="password" id="apiKeyInput" placeholder="Pega aquí tu API Key de Gemini" />
       </div>
       <div class="field">
-        <label for="apiModelInput">Modelo (opcional; se usa uno por defecto si lo dejas vacío)</label>
-        <input type="text" id="apiModelInput" placeholder="Ej. gemini-3.8-flash, gemini-3.5-flash-lite" />
+        <label for="apiModelInput">Modelo gratuito (opcional; por defecto gemini-2.5-flash)</label>
+        <input type="text" id="apiModelInput" placeholder="Ej. gemini-2.5-flash o gemini-2.5-flash-lite" />
       </div>
       <div class="modal-actions">
         <button type="button" id="btnSaveKey" class="btn primary">Guardar</button>

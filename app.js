@@ -5,29 +5,19 @@ const THEME_STORAGE = "plv_diligencias_theme";
 
 function detectarProveedorPorClave(key) {
   const k = (key || "").trim();
-  if (!k) return null;
-  if (k.startsWith("AIza")) return "gemini";
-  if (k.startsWith("sk-ant-")) return "claude";
-  if (k.startsWith("sk-")) return "openai";
-  return null;
+  return k ? "gemini" : null;
 }
 
-function resolverProveedorActivo(key, preferencia) {
-  const pref = preferencia || localStorage.getItem(API_PROVIDER_STORAGE) || "auto";
-  if (pref !== "auto") return pref;
-  return detectarProveedorPorClave(key) || "gemini";
+function resolverProveedorActivo() {
+  return "gemini";
 }
 
-function nombreProveedor(id) {
-  if (id === "openai") return "ChatGPT (OpenAI)";
-  if (id === "claude") return "Claude (Anthropic)";
-  return "Gemini (Google)";
+function nombreProveedor() {
+  return "Gemini (Google · Gratis)";
 }
 
-function modeloPorDefecto(proveedor) {
-  if (proveedor === "openai") return "gpt-4o-mini";
-  if (proveedor === "claude") return "claude-sonnet-4-5";
-  return "gemini-3.8-flash";
+function modeloPorDefecto() {
+  return "gemini-2.5-flash";
 }
 
 // Tema claro / oscuro
@@ -325,29 +315,25 @@ setFechaInicio();
 // Modal ajustes
 btnSettings.addEventListener("click", () => {
   apiKeyInput.value = localStorage.getItem(API_KEY_STORAGE) || "";
-  apiProviderSelect.value = localStorage.getItem(API_PROVIDER_STORAGE) || "auto";
   apiModelInput.value = localStorage.getItem(API_MODEL_STORAGE) || "";
   actualizarBadgeDeteccion();
   settingsModal.classList.remove("hidden");
 });
 apiKeyInput.addEventListener("input", actualizarBadgeDeteccion);
-apiProviderSelect.addEventListener("change", actualizarBadgeDeteccion);
 btnCloseModal.addEventListener("click", () => settingsModal.classList.add("hidden"));
 btnSaveKey.addEventListener("click", () => {
   const key = apiKeyInput.value.trim();
-  const pref = apiProviderSelect.value || "auto";
   const model = apiModelInput.value.trim();
-  localStorage.setItem(API_PROVIDER_STORAGE, pref);
+  localStorage.setItem(API_PROVIDER_STORAGE, "gemini");
   if (model) localStorage.setItem(API_MODEL_STORAGE, model);
   else localStorage.removeItem(API_MODEL_STORAGE);
 
   if (key) {
     localStorage.setItem(API_KEY_STORAGE, key);
-    const activo = resolverProveedorActivo(key, pref);
-    setStatus(`Configuración guardada (${nombreProveedor(activo)}).`, "ok");
+    setStatus(`Configuración guardada (${nombreProveedor()}).`, "ok");
   } else {
     localStorage.removeItem(API_KEY_STORAGE);
-    setStatus("API Key eliminada.", "warn");
+    setStatus("API Key de Gemini eliminada. Puedes usar el borrador local gratis.", "warn");
   }
   settingsModal.classList.add("hidden");
 });
@@ -607,53 +593,9 @@ function fileToBase64(file) {
 
 
 async function llamarProveedorTexto(promptText) {
-  const apiKey = localStorage.getItem(API_KEY_STORAGE);
-  const proveedor = resolverProveedorActivo(apiKey);
-  const modelo = (localStorage.getItem(API_MODEL_STORAGE) || "").trim() || modeloPorDefecto(proveedor);
-
-  if (proveedor === "openai") {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: modelo,
-        messages: [{ role: "user", content: promptText }],
-      }),
-    });
-    if (!response.ok) {
-      const errData = await response.json().catch(() => ({}));
-      throw new Error(errData?.error?.message || `OpenAI HTTP ${response.status}`);
-    }
-    const data = await response.json();
-    return (data?.choices?.[0]?.message?.content || "").trim();
-  }
-
-  if (proveedor === "claude") {
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-        "anthropic-dangerous-direct-browser-access": "true",
-      },
-      body: JSON.stringify({
-        model: modelo,
-        max_tokens: 2048,
-        messages: [{ role: "user", content: promptText }],
-      }),
-    });
-    if (!response.ok) {
-      const errData = await response.json().catch(() => ({}));
-      throw new Error(errData?.error?.message || `Claude HTTP ${response.status}`);
-    }
-    const data = await response.json();
-    const blocks = Array.isArray(data?.content) ? data.content : [];
-    return blocks.map((b) => b?.text || "").join("\n").trim();
-  }
+  const apiKey = (localStorage.getItem(API_KEY_STORAGE) || "").trim();
+  if (!apiKey) throw new Error("Falta la API Key gratuita de Gemini.");
+  const modelo = (localStorage.getItem(API_MODEL_STORAGE) || "").trim() || modeloPorDefecto();
 
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -672,72 +614,9 @@ async function llamarProveedorTexto(promptText) {
 }
 
 async function llamarProveedorVision(promptText, base64, mimeType) {
-  const apiKey = localStorage.getItem(API_KEY_STORAGE);
-  const proveedor = resolverProveedorActivo(apiKey);
-  const modelo = (localStorage.getItem(API_MODEL_STORAGE) || "").trim() || modeloPorDefecto(proveedor);
-
-  if (proveedor === "openai") {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: modelo,
-        messages: [
-          {
-            role: "user",
-            content: [
-              { type: "text", text: promptText },
-              { type: "image_url", image_url: { url: `data:${mimeType};base64,${base64}` } },
-            ],
-          },
-        ],
-      }),
-    });
-    if (!response.ok) {
-      const errData = await response.json().catch(() => ({}));
-      throw new Error(errData?.error?.message || `OpenAI HTTP ${response.status}`);
-    }
-    const data = await response.json();
-    return (data?.choices?.[0]?.message?.content || "").trim();
-  }
-
-  if (proveedor === "claude") {
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-        "anthropic-dangerous-direct-browser-access": "true",
-      },
-      body: JSON.stringify({
-        model: modelo,
-        max_tokens: 512,
-        messages: [
-          {
-            role: "user",
-            content: [
-              {
-                type: "image",
-                source: { type: "base64", media_type: mimeType, data: base64 },
-              },
-              { type: "text", text: promptText },
-            ],
-          },
-        ],
-      }),
-    });
-    if (!response.ok) {
-      const errData = await response.json().catch(() => ({}));
-      throw new Error(errData?.error?.message || `Claude HTTP ${response.status}`);
-    }
-    const data = await response.json();
-    const blocks = Array.isArray(data?.content) ? data.content : [];
-    return blocks.map((b) => b?.text || "").join("\n").trim();
-  }
+  const apiKey = (localStorage.getItem(API_KEY_STORAGE) || "").trim();
+  if (!apiKey) throw new Error("Falta la API Key gratuita de Gemini.");
+  const modelo = (localStorage.getItem(API_MODEL_STORAGE) || "").trim() || modeloPorDefecto();
 
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent?key=${encodeURIComponent(apiKey)}`,
