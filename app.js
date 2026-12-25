@@ -59,6 +59,78 @@ let nips = [];
 let personas = [];
 let vehiculos = [];
 
+// Formateo automático por barras (como fecha de nacimiento)
+function formatearBarrasNumericas(valor, grupos) {
+  const digitos = String(valor || "").replace(/\D+/g, "");
+  if (!digitos) return "";
+  const partes = [];
+  let idx = 0;
+  for (const tam of grupos) {
+    if (idx >= digitos.length) break;
+    partes.push(digitos.slice(idx, idx + tam));
+    idx += tam;
+  }
+  if (idx < digitos.length) {
+    partes[partes.length - 1] += digitos.slice(idx);
+  }
+  return partes.join("/");
+}
+
+function formatearTelefonoConEspacios(valor) {
+  const digitos = String(valor || "").replace(/\D+/g, "");
+  if (!digitos) return "";
+  const grupos = [];
+  for (let i = 0; i < digitos.length; i += 3) {
+    grupos.push(digitos.slice(i, i + 3));
+  }
+  return grupos.join(" ");
+}
+
+function formatearFechaNacimientoConBarras(valor) {
+  return formatearBarrasNumericas(valor, [2, 2, 4]);
+}
+
+const MESES_LETRAS = [
+  "enero", "febrero", "marzo", "abril", "mayo", "junio",
+  "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"
+];
+
+function formatearFechaEnLetras(fechaObj) {
+  if (!fechaObj || Number.isNaN(fechaObj.getTime())) return "";
+  const dia = fechaObj.getDate();
+  const mes = MESES_LETRAS[fechaObj.getMonth()] || "";
+  const anio = fechaObj.getFullYear();
+  return `${dia} de ${mes} de ${anio}`;
+}
+
+function formatearHoraALas(fechaObj) {
+  if (!fechaObj || Number.isNaN(fechaObj.getTime())) return "";
+  const hora = fechaObj.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+  return `a las ${hora} horas`;
+}
+
+function parsearFechaCreacionTexto(texto) {
+  const m = String(texto || "").trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:,?\s+(\d{1,2}):(\d{2}))?$/);
+  if (!m) return null;
+  const dia = Number(m[1]);
+  const mes = Number(m[2]) - 1;
+  const anio = Number(m[3]);
+  const hora = m[4] ? Number(m[4]) : 0;
+  const min = m[5] ? Number(m[5]) : 0;
+  const d = new Date(anio, mes, dia, hora, min);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function formatearNacimientoEnLetras(nacRaw) {
+  const txt = String(nacRaw || "").trim();
+  if (!txt) return "";
+  const m = txt.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (!m) return txt;
+  const d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+  if (Number.isNaN(d.getTime())) return txt;
+  return formatearFechaEnLetras(d);
+}
+
 // Elementos DOM
 const numSireEl = document.getElementById("numSire");
 const fechaCreacionEl = document.getElementById("fechaCreacion");
@@ -341,13 +413,13 @@ function formatearFiliacionPersona(per) {
     partes.push(`con ${docInfo.tipo} **${docInfo.valor}**`);
   }
 
-  const nac = (per.nacimiento || "").trim();
-  if (nac) partes.push(`nacido ${nac}`);
+  const nac = formatearNacimientoEnLetras(per.nacimiento);
+  if (nac) partes.push(`nacido el ${nac}`);
 
   const dom = (per.domicilio || "").trim();
   if (dom) partes.push(`con domicilio en ${dom}`);
 
-  const tel = (per.telefono || "").trim();
+  const tel = formatearTelefonoConEspacios(per.telefono);
   const obs = (per.obs || "").trim();
 
   if (tel && obs) {
@@ -387,6 +459,17 @@ function renderPersonas() {
     });
     div.appendChild(btn);
     personasListEl.appendChild(div);
+  });
+}
+
+if (personaNacimientoEl) {
+  personaNacimientoEl.addEventListener("input", () => {
+    personaNacimientoEl.value = formatearFechaNacimientoConBarras(personaNacimientoEl.value);
+  });
+}
+if (personaTelefonoEl) {
+  personaTelefonoEl.addEventListener("input", () => {
+    personaTelefonoEl.value = formatearTelefonoConEspacios(personaTelefonoEl.value);
   });
 }
 
@@ -683,16 +766,7 @@ function formatearFechaActuacion(valorDatetimeLocal) {
   if (!valorDatetimeLocal) return "[FECHA Y HORA DEL SERVICIO]";
   const d = new Date(valorDatetimeLocal);
   if (Number.isNaN(d.getTime())) return valorDatetimeLocal;
-  const fecha = d.toLocaleDateString("es-ES", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-  const hora = d.toLocaleTimeString("es-ES", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  return `${fecha} a las ${hora} horas`;
+  return `${formatearFechaEnLetras(d)} ${formatearHoraALas(d)}`;
 }
 
 function obtenerIndicativosTexto() {
@@ -714,18 +788,26 @@ function formatearAgentesConNip() {
 }
 
 function construirParrafosCabeceraDiligencia() {
-  const fechaInicio = fechaCreacionEl.value || "[FECHA INICIO AUTO]";
+  const fechaInicioObj = parsearFechaCreacionTexto(fechaCreacionEl.value);
+  const fechaInicioStr = fechaInicioObj
+    ? `${formatearFechaEnLetras(fechaInicioObj)} ${formatearHoraALas(fechaInicioObj)}`
+    : (fechaCreacionEl.value || "[FECHA INICIO AUTO]");
   const dependencia = (dependenciaTxtEl?.value || "").trim() || "7ª Comisaría de Proximidad de Policía Local de Valencia sita en Plaza Semana Santa Marinera nº 10";
   const agentesTexto = formatearAgentesConNip();
-  const horaServicio = fechaActuacionEl.value
-    ? new Date(fechaActuacionEl.value).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })
-    : "[HORA SERVICIO]";
-  const fechaServicioStr = formatearFechaActuacion(fechaActuacionEl.value);
+
+  const fechaActObj = fechaActuacionEl.value ? new Date(fechaActuacionEl.value) : null;
+  const horaServicioStr = fechaActObj && !Number.isNaN(fechaActObj.getTime())
+    ? formatearHoraALas(fechaActObj)
+    : "a las [HORA SERVICIO] horas";
+  const fechaServicioStr = fechaActObj && !Number.isNaN(fechaActObj.getTime())
+    ? formatearFechaEnLetras(fechaActObj)
+    : "[FECHA DEL SERVICIO]";
+
   const indicativosStr = obtenerIndicativosTexto();
   const lugarStr = (lugarHechosEl.value || "").trim() || "[LUGAR DE LOS HECHOS]";
 
-  const p1 = `En Valencia, siendo las ${fechaInicio} horas, en dependencias de la ${dependencia}, ${agentesTexto} por medio de la presente, HACEN CONSTAR:`;
-  const p2 = `Que siendo las ${horaServicio} horas del servicio del día ${fechaServicioStr} y mientras los agentes anteriormente nombrados realizaban servicio de patrulla con indicativo ${indicativosStr} desde la sala CISE comisionan a esta dotación policial en ${lugarStr}, informando de los hechos que a continuación se detallan.`;
+  const p1 = `En Valencia, el ${fechaInicioStr}, en dependencias de la ${dependencia}, ${agentesTexto} por medio de la presente, HACEN CONSTAR:`;
+  const p2 = `Que siendo ${horaServicioStr} del servicio del día ${fechaServicioStr} y mientras los agentes anteriormente nombrados realizaban servicio de patrulla con indicativo ${indicativosStr} desde la sala CISE comisionan a esta dotación policial en ${lugarStr}, informando de los hechos que a continuación se detallan.`;
   return { p1, p2 };
 }
 
@@ -858,6 +940,7 @@ btnExportWord.addEventListener("click", async () => {
     children: [
       new Paragraph({
         alignment: AlignmentType.CENTER,
+        spacing: { before: 240, after: 0 },
         children: [new TextRun({ text: textoPie, font, size: 20, bold: true })],
       }),
     ],
@@ -866,7 +949,17 @@ btnExportWord.addEventListener("click", async () => {
   const doc = new Document({
     sections: [
       {
-        properties: {},
+        properties: {
+          page: {
+            margin: {
+              top: 1440,
+              right: 1440,
+              bottom: 1440,
+              left: 1440,
+              footer: 720,
+            },
+          },
+        },
         children,
         footers: {
           default: footerDoc,
