@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Diligencias de Prevención · Policía Local de Valencia</title>
+  <link rel="stylesheet" href="style.css" />
+  <!-- Librería para generar archivos Word (.docx) 100% en el navegador -->
+  <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
+  <!-- OCR 100% local en el navegador (sin subir fotos de DNI a servidores) -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="badge-icon" aria-hidden="true">🛡️</div>
+      <div>
+        <h1>Diligencias de Prevención</h1>
+        <p class="subtitle">Policía Local de Valencia · Generador de Minutas</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button type="button" id="btnTheme" class="icon-btn" title="Cambiar entre modo claro y oscuro" aria-label="Cambiar tema">
+        🌙 <span class="hide-mobile">Oscuro</span>
+      </button>
+      <button type="button" id="btnSettings" class="icon-btn" title="Configurar API Key">
+        ⚙️ <span class="hide-mobile">Ajustes IA</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 1. Datos de la diligencia y fechas -->
+    <section class="card">
+      <div class="card-header">
+        <span class="step-num">1</span>
+        <h2>Identificación de la Diligencia y Fechas</h2>
+      </div>
+      <div class="grid-3">
+        <div class="field">
+          <label for="numSire">Nº SIRE / Expediente</label>
+          <input type="text" id="numSire" placeholder="Ej. 2026/001234" />
+        </div>
+        <div class="field">
+          <label for="fechaCreacion">Inicio del texto (auto)</label>
+          <input type="text" id="fechaCreacion" readonly />
+        </div>
+        <div class="field">
+          <label for="fechaActuacion">Fecha y hora de actuación</label>
+          <input type="datetime-local" id="fechaActuacion" />
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="lugarHechos">Lugar de los hechos (vía, número, barrio)</label>
+          <input type="text" id="lugarHechos" placeholder="Ej. Av. del Puerto, 45 · Poblats Marítims" />
+        </div>
+        <div class="field autocomplete-field">
+          <label for="tipoActuacion">Tipo de delito / diligencia (escribe para filtrar)</label>
+          <input
+            type="text"
+            id="tipoActuacion"
+            list="delitosList"
+            autocomplete="off"
+            placeholder="Ej. Hurto, Robo con fuerza, Seguridad vial..."
+          />
+          <datalist id="delitosList"></datalist>
+          <div id="delitosDropdown" class="autocomplete-menu hidden" role="listbox" aria-label="Sugerencias de delitos"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Indicativos y NIP dinámicos -->
+    <section class="card">
+      <div class="card-header">
+        <span class="step-num">2</span>
+        <h2>Unidades y Agentes Actuantes</h2>
+      </div>
+
+      <div class="dynamic-block">
+        <label for="indicativoInput">Indicativos (añade todos los que necesites)</label>
+        <div class="add-row">
+          <input type="text" id="indicativoInput" placeholder="Ej. Z-10, Bravo 2..." />
+          <button type="button" id="btnAddIndicativo" class="btn add-btn">+ Añadir</button>
+        </div>
+        <div id="indicativosList" class="chip-list" aria-live="polite"></div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="dynamic-block">
+        <label for="nipInput">NIP / NIF de los agentes actuantes (añade tantos como quieras)</label>
+        <div class="add-row">
+          <input type="text" id="nipInput" placeholder="Ej. NIP 12345 / NIF 12345678A" />
+          <button type="button" id="btnAddNip" class="btn add-btn">+ Añadir</button>
+        </div>
+        <div id="nipsList" class="chip-list" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- 3. Personas implicadas (con OCR local DNI) -->
+    <section class="card">
+      <div class="card-header">
+        <span class="step-num">3</span>
+        <h2>Personas Implicadas / Identificadas</h2>
+      </div>
+
+      <div class="camera-bar">
+        <label class="btn camera-btn" for="camDniInput">
+          🪪 Foto DNI (OCR Local sin subir)
+        </label>
+        <input type="file" id="camDniInput" accept="image/*" capture="environment" class="hidden" />
+        <button type="button" id="btnAddPersona" class="btn secondary">+ Añadir persona</button>
+      </div>
+      <small class="hint-text">
+        Consejo RGPD: el OCR local intenta leer texto/MRZ sin enviar la foto a la IA. Revisa siempre nombre, DNI y domicilio.
+      </small>
+
+      <div class="grid-3 mt-10">
+        <div class="field">
+          <label for="personaRol">Condición</label>
+          <select id="personaRol">
+            <option value="Identificado">Identificado</option>
+            <option value="Requirente">Requirente</option>
+            <option value="Testigo">Testigo</option>
+            <option value="Investigado / Implicado">Investigado / Implicado</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="personaDni">DNI / NIE / Pasaporte</label>
+          <input type="text" id="personaDni" placeholder="Ej. 12345678A" />
+        </div>
+        <div class="field">
+          <label for="personaNombre">Nombre y apellidos</label>
+          <input type="text" id="personaNombre" placeholder="Nombre y apellidos" />
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="personaDomicilio">Domicilio</label>
+          <input type="text" id="personaDomicilio" placeholder="Calle, número, localidad" />
+        </div>
+        <div class="field">
+          <label for="personaObs">Observaciones / teléfono</label>
+          <input type="text" id="personaObs" placeholder="Ej. Colaborador, sin incidencias" />
+        </div>
+      </div>
+
+      <div id="personasList" class="records-list" aria-live="polite"></div>
+    </section>
+
+    <!-- 4. Vehículos implicados (con cámara + Gemini Vision) -->
+    <section class="card">
+      <div class="card-header">
+        <span class="step-num">4</span>
+        <h2>Vehículos Implicados</h2>
+      </div>
+
+      <div class="camera-bar">
+        <label class="btn camera-btn" for="camVehiculoInput">
+          🚗 Foto Vehículo (IA: placa, marca, modelo)
+        </label>
+        <input type="file" id="camVehiculoInput" accept="image/*" capture="environment" class="hidden" />
+        <button type="button" id="btnAddVehiculo" class="btn secondary">+ Añadir vehículo</button>
+      </div>
+
+      <div class="grid-4 mt-10">
+        <div class="field">
+          <label for="vehMatricula">Matrícula</label>
+          <input type="text" id="vehMatricula" placeholder="Ej. 1234ABC" />
+        </div>
+        <div class="field">
+          <label for="vehMarca">Marca</label>
+          <input type="text" id="vehMarca" placeholder="Ej. Seat" />
+        </div>
+        <div class="field">
+          <label for="vehModelo">Modelo</label>
+          <input type="text" id="vehModelo" placeholder="Ej. León" />
+        </div>
+        <div class="field">
+          <label for="vehColor">Color</label>
+          <input type="text" id="vehColor" placeholder="Ej. Gris" />
+        </div>
+      </div>
+      <div class="field">
+        <label for="vehObs">Observaciones del vehículo</label>
+        <input type="text" id="vehObs" placeholder="Ej. Estacionado en doble fila, ITV..." />
+      </div>
+
+      <div id="vehiculosList" class="records-list" aria-live="polite"></div>
+    </section>
+
+    <!-- 5. Efectos intervenidos y normativa -->
+    <section class="card">
+      <div class="card-header">
+        <span class="step-num">5</span>
+        <h2>Efectos Intervenidos y Normativa</h2>
+      </div>
+      <div class="field">
+        <label for="efectosIntervenidos">Efectos / sustancias / documentación intervenida</label>
+        <textarea id="efectosIntervenidos" rows="2" placeholder="Detalle, peso aproximado, precinto o cadena de custodia..."></textarea>
+      </div>
+      <div class="field">
+        <label for="normativaRef">Normativa / diligencias complementarias (revisar antes de emitir)</label>
+        <input type="text" id="normativaRef" placeholder="Ej. LO 4/2015, Acta de intervención, dación de cuenta..." />
+      </div>
+    </section>
+
+    <!-- 6. Redacción con IA a partir del dictado -->
+    <section class="card">
+      <div class="card-header">
+        <span class="step-num">6</span>
+        <h2>Dictado de la Intervención y Minuta IA</h2>
+      </div>
+
+      <div class="field">
+        <label for="dictadoIntervencion">Dictado / relato de la intervención (usa el micrófono del teclado o escribe)</label>
+        <textarea
+          id="dictadoIntervencion"
+          rows="5"
+          placeholder="Dicta aquí lo ocurrido en la intervención (horas, requerimiento, hechos, actuaciones...) para que la IA redacte la minuta..."
+        ></textarea>
+      </div>
+
+      <div class="actions-row">
+        <button type="button" id="btnGenerarIA" class="btn accent">
+          ✨ Generar minuta desde el dictado
+        </button>
+      </div>
+      <div id="iaStatus" class="status-box hidden" role="status"></div>
+
+      <div class="field">
+        <label for="minutaFinal">Minuta redactada por la IA (editable; formato final pendiente de ajustar)</label>
+        <textarea
+          id="minutaFinal"
+          rows="12"
+          placeholder="Aquí se redactará la minuta a partir de tu dictado y los datos cargados..."
+        ></textarea>
+      </div>
+    </section>
+
+    <!-- Acciones finales -->
+    <div class="actions-footer">
+      <button type="button" id="btnExportWord" class="btn primary big">
+        📄 Descargar Word (.docx · Times New Roman 12)
+      </button>
+      <button type="button" id="btnLimpiar" class="btn danger-outline">
+        🗑️ Limpiar todo
+      </button>
+    </div>
+  </main>
+
+  <!-- Modal Ajustes API Key -->
+  <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <h3>Configuración de IA (Local)</h3>
+      <p class="modal-help">
+        Tu clave se guarda únicamente en este dispositivo (<code>localStorage</code>) y nunca se sube a GitHub.
+      </p>
+      <div class="field">
+        <label for="apiProviderSelect">Proveedor IA (autodetección o manual)</label>
+        <select id="apiProviderSelect">
+          <option value="auto">Automático (detectar por API Key)</option>
+          <option value="gemini">Gemini (Google)</option>
+          <option value="openai">ChatGPT (OpenAI)</option>
+          <option value="claude">Claude (Anthropic)</option>
+        </select>
+        <small id="detectedProviderBadge" class="hint-text">Proveedor detectado: pendiente</small>
+      </div>
+      <div class="field">
+        <label for="apiKeyInput">API Key (Gemini AIza..., OpenAI sk-..., Claude sk-ant-...)</label>
+        <input type="password" id="apiKeyInput" placeholder="Pega aquí tu API Key" />
+      </div>
+      <div class="field">
+        <label for="apiModelInput">Modelo (opcional; se usa uno por defecto si lo dejas vacío)</label>
+        <input type="text" id="apiModelInput" placeholder="Ej. gemini-2.5-flash, gpt-4o-mini, claude-sonnet-4-5" />
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="btnSaveKey" class="btn primary">Guardar</button>
+        <button type="button" id="btnCloseModal" class="btn secondary">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

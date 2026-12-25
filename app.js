@@ -1,0 +1,756 @@
+const API_KEY_STORAGE = "plv_diligencias_ai_key";
+const API_PROVIDER_STORAGE = "plv_diligencias_ai_provider";
+const API_MODEL_STORAGE = "plv_diligencias_ai_model";
+const THEME_STORAGE = "plv_diligencias_theme";
+
+function detectarProveedorPorClave(key) {
+  const k = (key || "").trim();
+  if (!k) return null;
+  if (k.startsWith("AIza")) return "gemini";
+  if (k.startsWith("sk-ant-")) return "claude";
+  if (k.startsWith("sk-")) return "openai";
+  return null;
+}
+
+function resolverProveedorActivo(key, preferencia) {
+  const pref = preferencia || localStorage.getItem(API_PROVIDER_STORAGE) || "auto";
+  if (pref !== "auto") return pref;
+  return detectarProveedorPorClave(key) || "gemini";
+}
+
+function nombreProveedor(id) {
+  if (id === "openai") return "ChatGPT (OpenAI)";
+  if (id === "claude") return "Claude (Anthropic)";
+  return "Gemini (Google)";
+}
+
+function modeloPorDefecto(proveedor) {
+  if (proveedor === "openai") return "gpt-4o-mini";
+  if (proveedor === "claude") return "claude-sonnet-4-5";
+  return "gemini-2.5-flash";
+}
+
+// Tema claro / oscuro
+const btnTheme = document.getElementById("btnTheme");
+
+function aplicarTema(tema) {
+  document.documentElement.setAttribute("data-theme", tema);
+  localStorage.setItem(THEME_STORAGE, tema);
+  if (tema === "dark") {
+    btnTheme.innerHTML = '☀️ <span class="hide-mobile">Claro</span>';
+  } else {
+    btnTheme.innerHTML = '🌙 <span class="hide-mobile">Oscuro</span>';
+  }
+}
+
+const temaGuardado =
+  localStorage.getItem(THEME_STORAGE) ||
+  (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+aplicarTema(temaGuardado);
+
+btnTheme.addEventListener("click", () => {
+  const actual = document.documentElement.getAttribute("data-theme");
+  aplicarTema(actual === "dark" ? "light" : "dark");
+});
+
+// Estado en memoria (sin base de datos)
+let indicativos = [];
+let nips = [];
+let personas = [];
+let vehiculos = [];
+
+// Elementos DOM
+const numSireEl = document.getElementById("numSire");
+const fechaCreacionEl = document.getElementById("fechaCreacion");
+const fechaActuacionEl = document.getElementById("fechaActuacion");
+const lugarHechosEl = document.getElementById("lugarHechos");
+const tipoActuacionEl = document.getElementById("tipoActuacion");
+
+// Catálogo de delitos (Código Penal / diligencias policiales) para autocompletado
+const DELITOS_CATALOGO = [
+  "Homicidio / Asesinato (tentativa o consumado)",
+  "Lesiones",
+  "Maltrato en el ámbito familiar / Violencia de género",
+  "Amenazas",
+  "Coacciones",
+  "Detención ilegal / Secuestro",
+  "Agresión sexual",
+  "Omisión del deber de socorro",
+  "Allanamiento de morada",
+  "Usurpación de inmueble",
+  "Hurto",
+  "Hurto multirreincidente / Delito leve de hurto",
+  "Robo con fuerza en las cosas",
+  "Robo con violencia o intimidación",
+  "Robo y hurto de uso de vehículo",
+  "Estafa",
+  "Apropiación indebida",
+  "Daños",
+  "Defraudación de fluido eléctrico o análogas",
+  "Contra la salud pública / Tráfico de drogas",
+  "Contra la seguridad vial - Exceso de velocidad",
+  "Contra la seguridad vial - Conducción bajo influencia de alcohol o drogas",
+  "Contra la seguridad vial - Negativa a pruebas de alcoholemia/tóxicos",
+  "Contra la seguridad vial - Conducción temeraria",
+  "Contra la seguridad vial - Conducción sin permiso / pérdida de vigencia",
+  "Falsedad documental",
+  "Usurpación de estado civil",
+  "Contra la Administración de Justicia / Quebrantamiento de condena",
+  "Atentado a agente de la autoridad",
+  "Resistencia o desobediencia grave a agente de la autoridad",
+  "Desórdenes públicos",
+  "Tenencia, tráfico o depósito de armas o explosivos",
+  "Incendio / Riesgo de incendio",
+  "Contra los recursos naturales y el medio ambiente",
+  "Maltrato o abandono animal",
+  "Prevención de seguridad ciudadana (LO 4/2015)"
+];
+
+const delitosListEl = document.getElementById("delitosList");
+const delitosDropdownEl = document.getElementById("delitosDropdown");
+
+function poblarDatalistDelitos() {
+  if (!delitosListEl) return;
+  delitosListEl.innerHTML = "";
+  DELITOS_CATALOGO.forEach((delito) => {
+    const opt = document.createElement("option");
+    opt.value = delito;
+    delitosListEl.appendChild(opt);
+  });
+}
+
+function renderDelitosDropdown(filtro = "") {
+  if (!delitosDropdownEl) return;
+  const q = filtro.trim().toLowerCase();
+  const coincidencias = q
+    ? DELITOS_CATALOGO.filter((d) => d.toLowerCase().includes(q))
+    : DELITOS_CATALOGO;
+
+  delitosDropdownEl.innerHTML = "";
+  if (!coincidencias.length) {
+    delitosDropdownEl.classList.add("hidden");
+    return;
+  }
+
+  coincidencias.slice(0, 12).forEach((delito) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "autocomplete-item";
+    btn.setAttribute("role", "option");
+    btn.textContent = delito;
+    btn.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      tipoActuacionEl.value = delito;
+      delitosDropdownEl.classList.add("hidden");
+    });
+    delitosDropdownEl.appendChild(btn);
+  });
+
+  delitosDropdownEl.classList.remove("hidden");
+}
+
+poblarDatalistDelitos();
+
+tipoActuacionEl.addEventListener("focus", () => renderDelitosDropdown(tipoActuacionEl.value));
+tipoActuacionEl.addEventListener("input", () => renderDelitosDropdown(tipoActuacionEl.value));
+tipoActuacionEl.addEventListener("blur", () => {
+  setTimeout(() => delitosDropdownEl.classList.add("hidden"), 150);
+});
+
+const indicativoInputEl = document.getElementById("indicativoInput");
+const btnAddIndicativo = document.getElementById("btnAddIndicativo");
+const indicativosListEl = document.getElementById("indicativosList");
+
+const nipInputEl = document.getElementById("nipInput");
+const btnAddNip = document.getElementById("btnAddNip");
+const nipsListEl = document.getElementById("nipsList");
+
+const camDniInputEl = document.getElementById("camDniInput");
+const personaRolEl = document.getElementById("personaRol");
+const personaDniEl = document.getElementById("personaDni");
+const personaNombreEl = document.getElementById("personaNombre");
+const personaDomicilioEl = document.getElementById("personaDomicilio");
+const personaObsEl = document.getElementById("personaObs");
+const btnAddPersona = document.getElementById("btnAddPersona");
+const personasListEl = document.getElementById("personasList");
+
+const camVehiculoInputEl = document.getElementById("camVehiculoInput");
+const vehMatriculaEl = document.getElementById("vehMatricula");
+const vehMarcaEl = document.getElementById("vehMarca");
+const vehModeloEl = document.getElementById("vehModelo");
+const vehColorEl = document.getElementById("vehColor");
+const vehObsEl = document.getElementById("vehObs");
+const btnAddVehiculo = document.getElementById("btnAddVehiculo");
+const vehiculosListEl = document.getElementById("vehiculosList");
+
+const efectosIntervenidosEl = document.getElementById("efectosIntervenidos");
+const normativaRefEl = document.getElementById("normativaRef");
+
+const dictadoIntervencionEl = document.getElementById("dictadoIntervencion");
+const minutaFinalEl = document.getElementById("minutaFinal");
+const iaStatusEl = document.getElementById("iaStatus");
+
+const btnGenerarIA = document.getElementById("btnGenerarIA");
+const btnExportWord = document.getElementById("btnExportWord");
+const btnLimpiar = document.getElementById("btnLimpiar");
+
+// Modal API Key
+const settingsModal = document.getElementById("settingsModal");
+const btnSettings = document.getElementById("btnSettings");
+const btnCloseModal = document.getElementById("btnCloseModal");
+const btnSaveKey = document.getElementById("btnSaveKey");
+const apiProviderSelect = document.getElementById("apiProviderSelect");
+const detectedProviderBadge = document.getElementById("detectedProviderBadge");
+const apiKeyInput = document.getElementById("apiKeyInput");
+const apiModelInput = document.getElementById("apiModelInput");
+
+function actualizarBadgeDeteccion() {
+  if (!detectedProviderBadge) return;
+  const detectado = detectarProveedorPorClave(apiKeyInput.value);
+  const pref = apiProviderSelect ? apiProviderSelect.value : "auto";
+  if (pref !== "auto") {
+    detectedProviderBadge.textContent = `Modo manual: ${nombreProveedor(pref)}`;
+  } else if (detectado) {
+    detectedProviderBadge.textContent = `Proveedor detectado: ${nombreProveedor(detectado)}`;
+  } else {
+    detectedProviderBadge.textContent = "Proveedor detectado: pendiente (por defecto Gemini si no coincide prefijo)";
+  }
+}
+
+function setStatus(mensaje, tipo = "info") {
+  if (!mensaje) {
+    iaStatusEl.classList.add("hidden");
+    iaStatusEl.textContent = "";
+    return;
+  }
+  iaStatusEl.textContent = mensaje;
+  iaStatusEl.className = `status-box ${tipo}`;
+}
+
+function setFechaInicio() {
+  const ahora = new Date();
+  fechaCreacionEl.value = ahora.toLocaleString("es-ES", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+setFechaInicio();
+
+// Modal ajustes
+btnSettings.addEventListener("click", () => {
+  apiKeyInput.value = localStorage.getItem(API_KEY_STORAGE) || "";
+  apiProviderSelect.value = localStorage.getItem(API_PROVIDER_STORAGE) || "auto";
+  apiModelInput.value = localStorage.getItem(API_MODEL_STORAGE) || "";
+  actualizarBadgeDeteccion();
+  settingsModal.classList.remove("hidden");
+});
+apiKeyInput.addEventListener("input", actualizarBadgeDeteccion);
+apiProviderSelect.addEventListener("change", actualizarBadgeDeteccion);
+btnCloseModal.addEventListener("click", () => settingsModal.classList.add("hidden"));
+btnSaveKey.addEventListener("click", () => {
+  const key = apiKeyInput.value.trim();
+  const pref = apiProviderSelect.value || "auto";
+  const model = apiModelInput.value.trim();
+  localStorage.setItem(API_PROVIDER_STORAGE, pref);
+  if (model) localStorage.setItem(API_MODEL_STORAGE, model);
+  else localStorage.removeItem(API_MODEL_STORAGE);
+
+  if (key) {
+    localStorage.setItem(API_KEY_STORAGE, key);
+    const activo = resolverProveedorActivo(key, pref);
+    setStatus(`Configuración guardada (${nombreProveedor(activo)}).`, "ok");
+  } else {
+    localStorage.removeItem(API_KEY_STORAGE);
+    setStatus("API Key eliminada.", "warn");
+  }
+  settingsModal.classList.add("hidden");
+});
+
+// Chips dinámicos (Indicativos y NIP)
+function renderChips(lista, contenedor) {
+  contenedor.innerHTML = "";
+  lista.forEach((item, index) => {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.textContent = item;
+    const del = document.createElement("button");
+    del.type = "button";
+    del.textContent = "×";
+    del.addEventListener("click", () => {
+      lista.splice(index, 1);
+      renderChips(lista, contenedor);
+    });
+    chip.appendChild(del);
+    contenedor.appendChild(chip);
+  });
+}
+
+function addChipItem(inputEl, lista, contenedorEl) {
+  const val = inputEl.value.trim();
+  if (!val) return;
+  lista.push(val);
+  inputEl.value = "";
+  inputEl.focus();
+  renderChips(lista, contenedorEl);
+}
+
+btnAddIndicativo.addEventListener("click", () => addChipItem(indicativoInputEl, indicativos, indicativosListEl));
+indicativoInputEl.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    addChipItem(indicativoInputEl, indicativos, indicativosListEl);
+  }
+});
+
+btnAddNip.addEventListener("click", () => addChipItem(nipInputEl, nips, nipsListEl));
+nipInputEl.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    addChipItem(nipInputEl, nips, nipsListEl);
+  }
+});
+
+// Listas de personas y vehículos
+function renderPersonas() {
+  personasListEl.innerHTML = "";
+  personas.forEach((p, i) => {
+    const div = document.createElement("div");
+    div.className = "record-card";
+    div.innerHTML = `<span><strong>${p.rol}:</strong> ${p.nombre || "—"} (${p.dni || "sin doc"}) · ${p.domicilio || "sin dom."}</span>`;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = "Quitar";
+    btn.addEventListener("click", () => {
+      personas.splice(i, 1);
+      renderPersonas();
+    });
+    div.appendChild(btn);
+    personasListEl.appendChild(div);
+  });
+}
+
+btnAddPersona.addEventListener("click", () => {
+  const p = {
+    rol: personaRolEl.value,
+    dni: personaDniEl.value.trim(),
+    nombre: personaNombreEl.value.trim(),
+    domicilio: personaDomicilioEl.value.trim(),
+    obs: personaObsEl.value.trim(),
+  };
+  if (!p.nombre && !p.dni) {
+    setStatus("Introduce al menos nombre o DNI/NIE para añadir la persona.", "warn");
+    return;
+  }
+  personas.push(p);
+  personaDniEl.value = "";
+  personaNombreEl.value = "";
+  personaDomicilioEl.value = "";
+  personaObsEl.value = "";
+  renderPersonas();
+});
+
+function renderVehiculos() {
+  vehiculosListEl.innerHTML = "";
+  vehiculos.forEach((v, i) => {
+    const div = document.createElement("div");
+    div.className = "record-card";
+    div.innerHTML = `<span><strong>${v.matricula || "SIN PLACA"}:</strong> ${v.marca || ""} ${v.modelo || ""} (${v.color || "—"})</span>`;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = "Quitar";
+    btn.addEventListener("click", () => {
+      vehiculos.splice(i, 1);
+      renderVehiculos();
+    });
+    div.appendChild(btn);
+    vehiculosListEl.appendChild(div);
+  });
+}
+
+btnAddVehiculo.addEventListener("click", () => {
+  const v = {
+    matricula: vehMatriculaEl.value.trim().toUpperCase(),
+    marca: vehMarcaEl.value.trim(),
+    modelo: vehModeloEl.value.trim(),
+    color: vehColorEl.value.trim(),
+    obs: vehObsEl.value.trim(),
+  };
+  if (!v.matricula && !v.marca && !v.modelo) {
+    setStatus("Introduce al menos matrícula, marca o modelo para añadir el vehículo.", "warn");
+    return;
+  }
+  vehiculos.push(v);
+  vehMatriculaEl.value = "";
+  vehMarcaEl.value = "";
+  vehModeloEl.value = "";
+  vehColorEl.value = "";
+  vehObsEl.value = "";
+  renderVehiculos();
+});
+
+// 1) OCR 100% local para DNI (sin enviar foto a terceros)
+camDniInputEl.addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  if (!file || !window.Tesseract) return;
+  setStatus("Procesando DNI con OCR local (sin subir la foto)...", "info");
+  try {
+    const { data } = await window.Tesseract.recognize(file, "spa");
+    const texto = data.text || "";
+    const matchDni = texto.match(/\b[0-9XYZ][0-9]{7}[A-Z]\b/i);
+    if (matchDni) personaDniEl.value = matchDni[0].toUpperCase();
+    const lineas = texto.split("\n").map((l) => l.trim()).filter(Boolean);
+    if (!personaNombreEl.value && lineas.length > 1) {
+      personaNombreEl.value = lineas.slice(0, 2).join(" ");
+    }
+    setStatus("OCR local completado. Verifica y completa los campos antes de añadir.", "ok");
+  } catch (err) {
+    setStatus(`Error en OCR local: ${err.message}`, "error");
+  } finally {
+    camDniInputEl.value = "";
+  }
+});
+
+// 2) Cámara + Gemini Vision para vehículo (matrícula, marca, modelo, color)
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = String(reader.result || "");
+      resolve(res.split(",")[1] || "");
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+
+async function llamarProveedorTexto(promptText) {
+  const apiKey = localStorage.getItem(API_KEY_STORAGE);
+  const proveedor = resolverProveedorActivo(apiKey);
+  const modelo = (localStorage.getItem(API_MODEL_STORAGE) || "").trim() || modeloPorDefecto(proveedor);
+
+  if (proveedor === "openai") {
+    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: modelo,
+        messages: [{ role: "user", content: promptText }],
+      }),
+    });
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData?.error?.message || `OpenAI HTTP ${response.status}`);
+    }
+    const data = await response.json();
+    return (data?.choices?.[0]?.message?.content || "").trim();
+  }
+
+  if (proveedor === "claude") {
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01",
+        "anthropic-dangerous-direct-browser-access": "true",
+      },
+      body: JSON.stringify({
+        model: modelo,
+        max_tokens: 2048,
+        messages: [{ role: "user", content: promptText }],
+      }),
+    });
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData?.error?.message || `Claude HTTP ${response.status}`);
+    }
+    const data = await response.json();
+    const blocks = Array.isArray(data?.content) ? data.content : [];
+    return blocks.map((b) => b?.text || "").join("\n").trim();
+  }
+
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ contents: [{ parts: [{ text: promptText }] }] }),
+    }
+  );
+  if (!response.ok) {
+    const errData = await response.json().catch(() => ({}));
+    throw new Error(errData?.error?.message || `Gemini HTTP ${response.status}`);
+  }
+  const data = await response.json();
+  return (data?.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
+}
+
+async function llamarProveedorVision(promptText, base64, mimeType) {
+  const apiKey = localStorage.getItem(API_KEY_STORAGE);
+  const proveedor = resolverProveedorActivo(apiKey);
+  const modelo = (localStorage.getItem(API_MODEL_STORAGE) || "").trim() || modeloPorDefecto(proveedor);
+
+  if (proveedor === "openai") {
+    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: modelo,
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "text", text: promptText },
+              { type: "image_url", image_url: { url: `data:${mimeType};base64,${base64}` } },
+            ],
+          },
+        ],
+      }),
+    });
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData?.error?.message || `OpenAI HTTP ${response.status}`);
+    }
+    const data = await response.json();
+    return (data?.choices?.[0]?.message?.content || "").trim();
+  }
+
+  if (proveedor === "claude") {
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01",
+        "anthropic-dangerous-direct-browser-access": "true",
+      },
+      body: JSON.stringify({
+        model: modelo,
+        max_tokens: 512,
+        messages: [
+          {
+            role: "user",
+            content: [
+              {
+                type: "image",
+                source: { type: "base64", media_type: mimeType, data: base64 },
+              },
+              { type: "text", text: promptText },
+            ],
+          },
+        ],
+      }),
+    });
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData?.error?.message || `Claude HTTP ${response.status}`);
+    }
+    const data = await response.json();
+    const blocks = Array.isArray(data?.content) ? data.content : [];
+    return blocks.map((b) => b?.text || "").join("\n").trim();
+  }
+
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              { text: promptText },
+              { inlineData: { mimeType, data: base64 } },
+            ],
+          },
+        ],
+      }),
+    }
+  );
+  if (!response.ok) {
+    const errData = await response.json().catch(() => ({}));
+    throw new Error(errData?.error?.message || `Gemini HTTP ${response.status}`);
+  }
+  const data = await response.json();
+  return (data?.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
+}
+
+camVehiculoInputEl.addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const apiKey = localStorage.getItem(API_KEY_STORAGE);
+  if (!apiKey) {
+    setStatus("Configura tu Gemini API Key en «Ajustes IA» para leer vehículos por foto.", "warn");
+    settingsModal.classList.remove("hidden");
+    camVehiculoInputEl.value = "";
+    return;
+  }
+  setStatus("Analizando vehículo con IA...", "info");
+  try {
+    const base64 = await fileToBase64(file);
+    const promptVision =
+      "Extrae de esta fotografía de vehículo un JSON estricto con claves: matricula, marca, modelo, color. Si algún dato no es legible, usa ''. Sin markdown.";
+    const rawText = await llamarProveedorVision(promptVision, base64, file.type || "image/jpeg");
+    const raw = rawText.replace(/```json|```/g, "").trim();
+    const parsed = JSON.parse(raw);
+    if (parsed.matricula) vehMatriculaEl.value = String(parsed.matricula).toUpperCase();
+    if (parsed.marca) vehMarcaEl.value = parsed.marca;
+    if (parsed.modelo) vehModeloEl.value = parsed.modelo;
+    if (parsed.color) vehColorEl.value = parsed.color;
+    setStatus("Datos del vehículo cargados. Revísalos y pulsa «+ Añadir vehículo».", "ok");
+  } catch (err) {
+    setStatus(`Error leyendo vehículo: ${err.message}`, "error");
+  } finally {
+    camVehiculoInputEl.value = "";
+  }
+});
+
+// Redactar minuta jurídica con IA (sin filiaciones sensibles)
+btnGenerarIA.addEventListener("click", async () => {
+  const apiKey = localStorage.getItem(API_KEY_STORAGE);
+  if (!apiKey) {
+    setStatus("Guarda primero tu API Key en «Ajustes IA».", "warn");
+    settingsModal.classList.remove("hidden");
+    return;
+  }
+  btnGenerarIA.disabled = true;
+  setStatus("Redactando minuta jurídico-policial...", "info");
+
+  const tipoDelitoTexto = tipoActuacionEl.value.trim() || "No especificado";
+
+  const dictado = dictadoIntervencionEl.value.trim();
+  if (!dictado) {
+    setStatus("Dicta o escribe primero el relato de la intervención.", "warn");
+    btnGenerarIA.disabled = false;
+    return;
+  }
+
+  const contexto = [
+    `SIRE: ${numSireEl.value.trim() || "—"}`,
+    `Tipo de delito / diligencia: ${tipoDelitoTexto}`,
+    `Fecha actuación: ${formatearFechaActuacion(fechaActuacionEl.value)}`,
+    `Lugar: ${lugarHechosEl.value.trim() || "—"}`,
+    `Indicativos: ${obtenerIndicativosTexto()}`,
+    `Agentes (NIP/NIF): ${obtenerNipsTexto()}`,
+    `Nº personas identificadas: ${personas.length}`,
+    `Nº vehículos: ${vehiculos.length}`,
+    `Efectos: ${efectosIntervenidosEl.value.trim() || "—"}`,
+    `Normativa: ${normativaRefEl.value.trim() || "—"}`,
+  ].join("\n");
+
+  const prompt =
+    "A partir del dictado de la intervención y los datos estructurados, redacta una minuta policial provisional en español formal (Policía Local de Valencia). " +
+    "Reglas: 1) Respeta estrictamente los hechos dictados y no inventes datos; usa '[NO CONSTA]' si falta información. " +
+    "2) Tercera persona impersonal y lenguaje objetivo. " +
+    "3) Estructura provisional clara (Antecedentes, Cronología, Actuaciones, Efectos/Dación de cuenta), sabiendo que el formato definitivo del texto y de los datos se ajustará más adelante. " +
+    "4) Sin saludos ni comentarios.\n\n" +
+    "Datos estructurados:\n" + contexto +
+    "\n\nDictado de la intervención:\n" + dictado;
+
+  try {
+    const proveedorActivo = resolverProveedorActivo(apiKey);
+    const txt = await llamarProveedorTexto(prompt);
+    if (!txt) throw new Error("Respuesta vacía de la IA.");
+    minutaFinalEl.value = txt.trim();
+    setStatus(`Minuta redactada con ${nombreProveedor(proveedorActivo)}. Revísala antes de exportar.`, "ok");
+  } catch (err) {
+    setStatus(`Error: ${err.message}`, "error");
+  } finally {
+    btnGenerarIA.disabled = false;
+  }
+});
+
+// Exportar Word (.docx) en Times New Roman 12
+btnExportWord.addEventListener("click", async () => {
+  const { Document, Packer, Paragraph, TextRun, AlignmentType } = window.docx;
+  const font = "Times New Roman";
+  const size = 24;
+
+  const p = (texto, opts = {}) =>
+    new Paragraph({
+      alignment: opts.alignment || AlignmentType.JUSTIFIED,
+      spacing: { after: 150, line: 276 },
+      children: [new TextRun({ text: texto, font, size, bold: !!opts.bold })],
+    });
+
+  const children = [
+    p("DILIGENCIA DE PREVENCIÓN", { bold: true, alignment: AlignmentType.CENTER }),
+    p(`Nº SIRE / Expediente: ${numSireEl.value.trim() || "—"}`, { alignment: AlignmentType.LEFT }),
+    p(`Fecha de inicio del documento: ${fechaCreacionEl.value}`, { alignment: AlignmentType.LEFT }),
+    p(`Fecha y hora de la actuación: ${formatearFechaActuacion(fechaActuacionEl.value)}`, { alignment: AlignmentType.LEFT }),
+    p(`Lugar de los hechos: ${lugarHechosEl.value.trim() || "—"}`, { alignment: AlignmentType.LEFT }),
+    p(`Tipo de delito / diligencia: ${tipoActuacionEl.value.trim() || "—"}`, { alignment: AlignmentType.LEFT }),
+    p(`Indicativos: ${obtenerIndicativosTexto()}`, { alignment: AlignmentType.LEFT }),
+    p(`Agentes actuantes (NIP / NIF): ${obtenerNipsTexto()}`, { alignment: AlignmentType.LEFT }),
+  ];
+
+  if (personas.length) {
+    children.push(p("PERSONAS IDENTIFICADAS / IMPLICADAS:", { bold: true, alignment: AlignmentType.LEFT }));
+    personas.forEach((per) => {
+      children.push(
+        p(`- ${per.rol}: ${per.nombre || "—"} | Doc: ${per.dni || "—"} | Domicilio: ${per.domicilio || "—"} | Obs: ${per.obs || "—"}`, {
+          alignment: AlignmentType.LEFT,
+        })
+      );
+    });
+  }
+
+  if (vehiculos.length) {
+    children.push(p("VEHÍCULOS IMPLICADOS:", { bold: true, alignment: AlignmentType.LEFT }));
+    vehiculos.forEach((veh) => {
+      children.push(
+        p(`- Matrícula: ${veh.matricula || "—"} | ${veh.marca || ""} ${veh.modelo || ""} | Color: ${veh.color || "—"} | Obs: ${veh.obs || "—"}`, {
+          alignment: AlignmentType.LEFT,
+        })
+      );
+    });
+  }
+
+  if (efectosIntervenidosEl.value.trim()) {
+    children.push(p("EFECTOS INTERVENIDOS:", { bold: true, alignment: AlignmentType.LEFT }));
+    children.push(p(efectosIntervenidosEl.value.trim()));
+  }
+
+  if (normativaRefEl.value.trim()) {
+    children.push(p(`NORMATIVA / REFERENCIA: ${normativaRefEl.value.trim()}`, { alignment: AlignmentType.LEFT }));
+  }
+
+  children.push(p("EXPOSICIÓN DE LOS HECHOS:", { bold: true, alignment: AlignmentType.LEFT }));
+  (minutaFinalEl.value || "").split("\n").forEach((linea) => children.push(p(linea.trim())));
+
+  const doc = new Document({ sections: [{ properties: {}, children }] });
+  const blob = await Packer.toBlob(doc);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `diligencia_prevencion_${new Date().toISOString().slice(0, 10)}.docx`;
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+btnLimpiar.addEventListener("click", () => {
+  if (!confirm("¿Seguro que quieres borrar todos los datos del formulario?")) return;
+  indicativos = [];
+  nips = [];
+  personas = [];
+  vehiculos = [];
+  renderChips(indicativos, indicativosListEl);
+  renderChips(nips, nipsListEl);
+  renderPersonas();
+  renderVehiculos();
+  [numSireEl, fechaActuacionEl, lugarHechosEl, tipoActuacionEl, efectosIntervenidosEl, normativaRefEl, dictadoIntervencionEl, minutaFinalEl].forEach(
+    (el) => (el.value = "")
+  );
+  setStatus("");
+  setFechaInicio();
+});
