@@ -373,6 +373,33 @@ function addChipItem(inputEl, lista, contenedorEl) {
   renderChips(lista, contenedorEl);
 }
 
+const indicativoSelectEl = document.getElementById("indicativoSelect");
+const nipSelectEl = document.getElementById("nipSelect");
+
+if (indicativoSelectEl) {
+  indicativoSelectEl.addEventListener("change", () => {
+    const val = indicativoSelectEl.value.trim();
+    if (!val) return;
+    if (!indicativos.includes(val)) {
+      indicativos.push(val);
+      renderChips(indicativos, indicativosListEl);
+    }
+    indicativoSelectEl.value = "";
+  });
+}
+
+if (nipSelectEl) {
+  nipSelectEl.addEventListener("change", () => {
+    const val = nipSelectEl.value.trim();
+    if (!val) return;
+    if (!nips.includes(val)) {
+      nips.push(val);
+      renderChips(nips, nipsListEl);
+    }
+    nipSelectEl.value = "";
+  });
+}
+
 btnAddIndicativo.addEventListener("click", () => addChipItem(indicativoInputEl, indicativos, indicativosListEl));
 indicativoInputEl.addEventListener("keydown", (e) => {
   if (e.key === "Enter") {
@@ -900,7 +927,7 @@ async function cargarLogoComisariaBytes() {
 }
 
 btnExportWord.addEventListener("click", async () => {
-  const { Document, Packer, Paragraph, TextRun, AlignmentType, Footer, Header, ImageRun, Table, TableRow, TableCell, WidthType, BorderStyle } = window.docx;
+  const { Document, Packer, Paragraph, TextRun, AlignmentType, Footer, Header } = window.docx;
   const font = "Times New Roman";
   const size = 24;
 
@@ -911,46 +938,13 @@ btnExportWord.addEventListener("click", async () => {
       children: [new TextRun({ text: texto, font, size, bold: !!opts.bold })],
     });
 
-  const logoBytes = await cargarLogoComisariaBytes();
   const sireTexto = `SIRE: ${numSireEl.value.trim() || "—"}`;
-  const noBorder = { style: BorderStyle.NONE, size: 0, color: "auto" };
-
-  const headerCells = [
-    new TableCell({
-      width: { size: 55, type: WidthType.PERCENTAGE },
-      borders: { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder },
-      children: [
-        new Paragraph({
-          alignment: AlignmentType.LEFT,
-          children: logoBytes
-            ? [
-                new ImageRun({
-                  data: logoBytes,
-                  transformation: { width: 195, height: 47 },
-                }),
-              ]
-            : [new TextRun({ text: "7ª COMISARÍA MARÍTIM", font, size: 22, bold: true })],
-        }),
-      ],
-    }),
-    new TableCell({
-      width: { size: 45, type: WidthType.PERCENTAGE },
-      borders: { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder },
-      verticalAlign: "center",
-      children: [
-        new Paragraph({
-          alignment: AlignmentType.RIGHT,
-          children: [new TextRun({ text: sireTexto, font, size, bold: true })],
-        }),
-      ],
-    }),
-  ];
 
   const headerDoc = new Header({
     children: [
-      new Table({
-        width: { size: 100, type: WidthType.PERCENTAGE },
-        rows: [new TableRow({ children: headerCells })],
+      new Paragraph({
+        alignment: AlignmentType.RIGHT,
+        children: [new TextRun({ text: sireTexto, font, size, bold: true })],
       }),
     ],
   });

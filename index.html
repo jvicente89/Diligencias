@@ -82,9 +82,17 @@
       </div>
 
       <div class="dynamic-block">
-        <label for="indicativoInput">Indicativos (añade todos los que necesites)</label>
+        <label for="indicativoInput">Indicativos (desplegable o escribe y añade)</label>
         <div class="add-row">
-          <input type="text" id="indicativoInput" placeholder="Ej. Z-10, Bravo 2..." />
+          <select id="indicativoSelect" aria-label="Seleccionar indicativo">
+            <option value="">— Desplegable indicativos —</option>
+            <option value="Malva 50">Malva 50</option>
+            <option value="7-40">7-40</option>
+            <option value="7-50">7-50</option>
+            <option value="7-51">7-51</option>
+            <option value="7-52">7-52</option>
+          </select>
+          <input type="text" id="indicativoInput" placeholder="Ej. Malva 50, 7-40..." />
           <button type="button" id="btnAddIndicativo" class="btn add-btn">+ Añadir</button>
         </div>
         <div id="indicativosList" class="chip-list" aria-live="polite"></div>
@@ -93,9 +101,25 @@
       <div class="divider"></div>
 
       <div class="dynamic-block">
-        <label for="nipInput">NIP / NIF de los agentes actuantes (añade tantos como quieras)</label>
+        <label for="nipInput">NIP / NIF de los agentes actuantes (desplegable o escribe y añade)</label>
         <div class="add-row">
-          <input type="text" id="nipInput" placeholder="Ej. NIP 12345 / NIF 12345678A" />
+          <select id="nipSelect" aria-label="Seleccionar NIP">
+            <option value="">— Desplegable NIP —</option>
+            <option value="17.472">17.472</option>
+            <option value="22.924">22.924</option>
+            <option value="21.562">21.562</option>
+            <option value="21.742">21.742</option>
+            <option value="21.671">21.671</option>
+            <option value="22.559">22.559</option>
+            <option value="814.125">814.125</option>
+            <option value="22.749">22.749</option>
+            <option value="23.233">23.233</option>
+            <option value="814.145">814.145</option>
+            <option value="814.119">814.119</option>
+            <option value="814.141">814.141</option>
+            <option value="21.697">21.697</option>
+          </select>
+          <input type="text" id="nipInput" placeholder="Ej. 17.472 / NIF 12345678A" />
           <button type="button" id="btnAddNip" class="btn add-btn">+ Añadir</button>
         </div>
         <div id="nipsList" class="chip-list" aria-live="polite"></div>

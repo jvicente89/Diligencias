@@ -558,3 +558,47 @@ textarea:focus {
   justify-content: flex-end;
   margin-top: 14px;
 }
+
+
+/* Desplegables de indicativos y NIP en móvil y escritorio */
+.dynamic-block .add-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.dynamic-block .add-row select {
+  flex: 1 1 190px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #cbd5e1);
+  background: var(--card-bg, #fff);
+  color: var(--text, #0f172a);
+  font-size: 0.95rem;
+}
+
+.dynamic-block .add-row input[type="text"] {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.dynamic-block .add-row .add-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .dynamic-block .add-row {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .dynamic-block .add-row select,
+  .dynamic-block .add-row input[type="text"],
+  .dynamic-block .add-row .add-btn {
+    width: 100%;
+    flex: 1 1 auto;
+  }
+}
