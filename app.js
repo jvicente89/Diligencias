@@ -27,7 +27,7 @@ function nombreProveedor(id) {
 function modeloPorDefecto(proveedor) {
   if (proveedor === "openai") return "gpt-4o-mini";
   if (proveedor === "claude") return "claude-sonnet-4-5";
-  return "gemini-2.5-flash";
+  return "gemini-3.8-flash";
 }
 
 // Tema claro / oscuro
@@ -1067,3 +1067,124 @@ btnLimpiar.addEventListener("click", () => {
   setStatus("");
   setFechaInicio();
 });
+
+
+// v25: Redactor local gratuito (sin API Key) + dictado por voz + Wake Lock
+const btnGenerarLocalEl = document.getElementById("btnGenerarLocal");
+const btnDictarVozEl = document.getElementById("btnDictarVoz");
+let wakeLockSentinel = null;
+let speechRecognitionInstance = null;
+let isRecordingSpeech = false;
+
+async function activarWakeLock() {
+  try {
+    if ("wakeLock" in navigator && !wakeLockSentinel) {
+      wakeLockSentinel = await navigator.wakeLock.request("screen");
+    }
+  } catch (_) {}
+}
+
+async function liberarWakeLock() {
+  try {
+    if (wakeLockSentinel) {
+      await wakeLockSentinel.release();
+      wakeLockSentinel = null;
+    }
+  } catch (_) {}
+}
+
+function construirBorradorLocalMinuta() {
+  const { p1, p2 } = construirParrafosCabeceraDiligencia();
+  const lines = [p1, "", p2, ""];
+
+  const dictado = (dictadoIntervencionEl.value || "").trim();
+  if (dictado) {
+    lines.push(dictado, "");
+  }
+
+  if (personas.length) {
+    lines.push("Personas identificadas:");
+    personas.forEach((per) => {
+      lines.push(`- ${per.rol}: ${formatearFiliacionTextoPlano(per)}`);
+    });
+    lines.push("");
+  }
+
+  if (vehiculos.length) {
+    lines.push("Vehículos implicados:");
+    vehiculos.forEach((veh) => {
+      lines.push(`- ${veh.matricula || "SIN PLACA"}: ${veh.marca || ""} ${veh.modelo || ""} (${veh.color || "—"}) ${veh.obs || ""}`.trim());
+    });
+    lines.push("");
+  }
+
+  if ((efectosIntervenidosEl.value || "").trim()) {
+    lines.push(`Efectos intervenidos: ${efectosIntervenidosEl.value.trim()}`);
+  }
+  if ((normativaRefEl.value || "").trim()) {
+    lines.push(`Normativa de referencia: ${normativaRefEl.value.trim()}`);
+  }
+
+  return lines.join("\n").trim();
+}
+
+if (btnGenerarLocalEl) {
+  btnGenerarLocalEl.addEventListener("click", () => {
+    const draft = construirBorradorLocalMinuta();
+    minutaFinalEl.value = draft;
+    setStatus("Borrador local generado (0 € · sin API Key). Revísalo y exporta a Word.", "ok");
+  });
+}
+
+if (btnDictarVozEl) {
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  btnDictarVozEl.addEventListener("click", async () => {
+    if (!SpeechRec) {
+      setStatus("Tu navegador no soporta dictado directo; usa el micrófono del teclado.", "warn");
+      return;
+    }
+    if (isRecordingSpeech && speechRecognitionInstance) {
+      speechRecognitionInstance.stop();
+      return;
+    }
+    const rec = new SpeechRec();
+    rec.lang = "es-ES";
+    rec.interimResults = true;
+    rec.continuous = true;
+    const baseText = dictadoIntervencionEl.value ? dictadoIntervencionEl.value.trim() + " " : "";
+    let finalChunk = "";
+
+    rec.onstart = async () => {
+      isRecordingSpeech = true;
+      btnDictarVozEl.classList.add("recording");
+      btnDictarVozEl.textContent = "⏹ Detener dictado";
+      await activarWakeLock();
+      setStatus("Escuchando dictado en español (pantalla activa)...", "info");
+    };
+
+    rec.onresult = (event) => {
+      let interim = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const transcript = event.results[i][0].transcript;
+        if (event.results[i].isFinal) finalChunk += transcript + " ";
+        else interim += transcript;
+      }
+      dictadoIntervencionEl.value = (baseText + finalChunk + interim).trimStart();
+    };
+
+    rec.onerror = (event) => {
+      setStatus(`Dictado detenido: ${event.error || "error de micrófono"}`, "warn");
+    };
+
+    rec.onend = async () => {
+      isRecordingSpeech = false;
+      speechRecognitionInstance = null;
+      btnDictarVozEl.classList.remove("recording");
+      btnDictarVozEl.textContent = "🎤 Dictar (voz)";
+      await liberarWakeLock();
+    };
+
+    speechRecognitionInstance = rec;
+    rec.start();
+  });
+}

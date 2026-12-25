@@ -602,3 +602,22 @@ textarea:focus {
     flex: 1 1 auto;
   }
 }
+
+
+/* v25: barra moderna de dictado, borrador local y modo oscuro */
+.actions-row.row-split {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.btn.recording {
+  background: #dc2626 !important;
+  color: #fff !important;
+}
+
+@media (max-width: 680px) {
+  .actions-row.row-split {
+    grid-template-columns: 1fr;
+  }
+}

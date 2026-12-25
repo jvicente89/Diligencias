@@ -269,9 +269,15 @@
         ></textarea>
       </div>
 
-      <div class="actions-row">
+      <div class="actions-row row-split">
+        <button type="button" id="btnDictarVoz" class="btn secondary">
+          🎤 Dictar (voz)
+        </button>
+        <button type="button" id="btnGenerarLocal" class="btn secondary">
+          ⚡ Borrador local (gratis, sin clave)
+        </button>
         <button type="button" id="btnGenerarIA" class="btn accent">
-          ✨ Generar minuta desde el dictado
+          ✨ Generar minuta con IA
         </button>
       </div>
       <div id="iaStatus" class="status-box hidden" role="status"></div>
@@ -320,7 +326,7 @@
       </div>
       <div class="field">
         <label for="apiModelInput">Modelo (opcional; se usa uno por defecto si lo dejas vacío)</label>
-        <input type="text" id="apiModelInput" placeholder="Ej. gemini-2.5-flash, gpt-4o-mini, claude-sonnet-4-5" />
+        <input type="text" id="apiModelInput" placeholder="Ej. gemini-3.8-flash, gemini-3.5-flash-lite" />
       </div>
       <div class="modal-actions">
         <button type="button" id="btnSaveKey" class="btn primary">Guardar</button>
