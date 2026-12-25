@@ -827,42 +827,61 @@ btnExportWord.addEventListener("click", async () => {
   const sireTexto = `SIRE: ${numSireEl.value.trim() || "—"}`;
   const logoBytes = await cargarLogoComisariaBytes();
 
-  const noBorder = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
-  const headerBorders = { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder };
+  // Ancho util de pagina con margenes de 1440 twips (1 pulgada): 11906 - 2880 = 9026 twips
+  const usableWidthDxa = 9026;
+  const leftWidthDxa = 5400;
+  const rightWidthDxa = usableWidthDxa - leftWidthDxa;
+  const noBorder = { style: BorderStyle.NONE, size: 0, color: "auto" };
+  const cellBorders = { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder };
 
   const leftCellChildren = logoBytes
     ? [
         new Paragraph({
           alignment: AlignmentType.LEFT,
+          spacing: { before: 0, after: 0, line: 240 },
           children: [
             new ImageRun({
               data: logoBytes,
-              transformation: { width: 210, height: 62 },
+              transformation: { width: 205, height: 60 },
             }),
           ],
         }),
       ]
-    : [new Paragraph({ text: "" })];
+    : [new Paragraph({ spacing: { before: 0, after: 0 }, text: "" })];
 
   const headerDoc = new Header({
     children: [
       new Table({
-        width: { size: 100, type: WidthType.PERCENTAGE },
+        width: { size: usableWidthDxa, type: WidthType.DXA },
+        columnWidths: [leftWidthDxa, rightWidthDxa],
+        borders: {
+          top: noBorder,
+          bottom: noBorder,
+          left: noBorder,
+          right: noBorder,
+          insideHorizontal: noBorder,
+          insideVertical: noBorder,
+        },
         rows: [
           new TableRow({
+            cantSplit: true,
             children: [
               new TableCell({
-                width: { size: 55, type: WidthType.PERCENTAGE },
-                borders: headerBorders,
+                width: { size: leftWidthDxa, type: WidthType.DXA },
+                borders: cellBorders,
+                verticalAlign: "center",
+                margins: { top: 0, bottom: 0, left: 0, right: 80 },
                 children: leftCellChildren,
               }),
               new TableCell({
-                width: { size: 45, type: WidthType.PERCENTAGE },
-                borders: headerBorders,
+                width: { size: rightWidthDxa, type: WidthType.DXA },
+                borders: cellBorders,
                 verticalAlign: "center",
+                margins: { top: 0, bottom: 0, left: 80, right: 0 },
                 children: [
                   new Paragraph({
                     alignment: AlignmentType.RIGHT,
+                    spacing: { before: 0, after: 0, line: 240 },
                     children: [new TextRun({ text: sireTexto, font, size, bold: true })],
                   }),
                 ],
