@@ -1113,6 +1113,57 @@ btnGenerarIA.addEventListener("click", async () => {
     if (!txt) throw new Error("Respuesta vacía de la IA.");
     let cuerpo = txt.trim();
 
+    function detectarSexoPorNombre(nombreCompleto) {
+      const limpio = sinTildes(String(nombreCompleto || "").trim());
+      if (!limpio) return null;
+      const tokens = limpio.split(/[^a-z]+/).filter(Boolean);
+      const compuestosFem = new Set([
+        "maria jose", "maria del mar", "maria del carmen", "maria jesus", "maria dolores",
+        "maria pilar", "maria teresa", "maria angeles", "maria luisa", "maria rosa",
+        "maria belen", "maria isabel", "ana maria", "rosa maria", "carmen maria"
+      ]);
+      const compuestosMasc = new Set([
+        "jose maria", "juan jose", "jose luis", "jose antonio", "jose manuel",
+        "jose angel", "jose miguel", "juan carlos", "juan antonio", "juan manuel",
+        "miguel angel", "francisco javier", "francisco jose", "antonio jose"
+      ]);
+      const dosPrimeros = tokens.slice(0, 2).join(" ");
+      const tresPrimeros = tokens.slice(0, 3).join(" ");
+      if (compuestosFem.has(tresPrimeros) || compuestosFem.has(dosPrimeros)) return "F";
+      if (compuestosMasc.has(dosPrimeros)) return "M";
+
+      const nombresFem = new Set([
+        "maria", "carmen", "ana", "laura", "marta", "lucia", "paula", "elena", "sara", "alba",
+        "cristina", "raquel", "beatriz", "silvia", "patricia", "nur", "nuria", "rocio", "monica",
+        "yolanda", "eva", "irene", "andrea", "claudia", "natalia", "veronica", "sonia", "miriam",
+        "teresa", "dolores", "pilar", "angeles", "isabel", "julia", "sofia", "valeria", "carla",
+        "emma", "noelia", "tamara", "mireia", "laia", "aitana", "gina", "olga", "esther", "eva",
+        "merced", "mercedes", "concepcion", "encarna", "encarnacion", "inmaculada", "amparo",
+        "remedios", "milagros", "rosario", "soledad", "fatima", "samira", "nadia", "amina", "soraya"
+      ]);
+      const nombresMasc = new Set([
+        "jose", "antonio", "manuel", "francisco", "david", "juan", "javier", "daniel", "carlos",
+        "miguel", "rafael", "pedro", "angel", "alejandro", "fernando", "luis", "sergio", "pablo",
+        "jorge", "alberto", "enrique", "vicente", "ignacio", "alvaro", "adrian", "ivan", "ruben",
+        "oscar", "raul", "andres", "diego", "marcos", "hugo", "mateo", "lucas", "leo", "martin",
+        "tomas", "jaume", "joan", "jordi", "oriol", "pol", "marc", "xavier", "xavi", "iker", "unai",
+        "mohamed", "mohammed", "omar", "youssef", "rachid", "karim", "tariq", "bilal", "samir", "ali"
+      ]);
+
+      const primer = tokens[0] || "";
+      if (nombresFem.has(primer)) return "F";
+      if (nombresMasc.has(primer)) return "M";
+
+      // Terminaciones habituales en español como apoyo cuando el nombre no está en la lista
+      if (primer.endsWith("a") && !["borja", "garcia", "joshua", "nikita", "sasha"].includes(primer)) {
+        return "F";
+      }
+      if (primer.endsWith("o") || primer.endsWith("e") || primer.endsWith("r") || primer.endsWith("n") || primer.endsWith("l")) {
+        return "M";
+      }
+      return null;
+    }
+
     function formatearTratamientoApellido(persona) {
       const nombreCompleto = (persona.nombre || "").trim();
       if (!nombreCompleto) return formatearFiliacionTextoPlano(persona);
@@ -1127,9 +1178,17 @@ btnGenerarIA.addEventListener("click", async () => {
       } else {
         apellido = partes[0];
       }
-      const contexto = `${persona.rol || ""} ${persona.obs || ""} ${cuerpo}`.toLowerCase();
-      const esMujer = /\b(sra\.?|señora|mujer|femenina|perjudicada|denunciante|víctima|detenida|implicada)\b/i.test(contexto) &&
-        !/\b(sr\.?|señor|varón|hombre|perjudicado|denunciado|detenido|implicado)\b/i.test(contexto);
+      const sexoNombre = detectarSexoPorNombre(nombreCompleto);
+      let esMujer = false;
+      if (sexoNombre === "F") {
+        esMujer = true;
+      } else if (sexoNombre === "M") {
+        esMujer = false;
+      } else {
+        const contextoRol = `${persona.rol || ""} ${persona.obs || ""}`.toLowerCase();
+        esMujer = /\b(sra\.?|señora|mujer|femenina|perjudicada|denunciante|víctima|detenida|implicada)\b/i.test(contextoRol) &&
+          !/\b(sr\.?|señor|varón|hombre|perjudicado|denunciado|detenido|implicado)\b/i.test(contextoRol);
+      }
       const prefijo = esMujer ? "Sra." : "Sr.";
       return `${prefijo} ${apellido}`.trim();
     }
