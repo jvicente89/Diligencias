@@ -176,14 +176,67 @@ const DELITOS_CATALOGO = [
   "Prevención de seguridad ciudadana (LO 4/2015)"
 ];
 
-// Tareas para informes (lista provisional)
-const TAREAS_CATALOGO = [
-  "Ocupación de vía pública",
-  "Señalización y mobiliario urbano dañado",
-  "Vehículo abandonado en vía pública",
-  "Control de obras en vía pública",
-  "Comprobación de residencia"
-];
+// Actuaciones para informes, agrupadas por categoría
+const TAREAS_POR_CATEGORIA = {
+  "Seguridad ciudadana": [
+    "Tenencia o consumo de drogas en vía pública (acta de aprehensión/incautación)",
+    "Porte de armas prohibidas u objetos peligrosos (acta de intervención)",
+    "Falta de respeto y consideración a los agentes",
+    "Desobediencia o resistencia leve / negativa a identificarse",
+    "Alteración de la seguridad o desórdenes leves en vía pública o eventos",
+    "Uso no autorizado de imágenes de agentes",
+    "Pirotecnia o quemas no autorizadas"
+  ],
+  "Tráfico y vehículos": [
+    "Accidente de tráfico sin heridos / daños a la vía o mobiliario",
+    "Vehículo abandonado (expediente de retirada)",
+    "Estacionamiento indebido (vados, plazas PMR, carga y descarga)",
+    "Comprobación e inspección de vados",
+    "Control de tarjeta de estacionamiento PMR",
+    "Señalización vial (colocación, reposición, retirada o daños)",
+    "Control de VMP (patinetes) y bicicletas",
+    "Inspección de transportes (taxi, VTC, escolar o mercancías)",
+    "Vehículo con ruidos o escape modificado",
+    "Regulación del tráfico (colegios, obras o eventos)"
+  ],
+  "Vía pública, limpieza y urbanismo": [
+    "Ocupación de la vía por obras o mudanzas sin autorización o señalización",
+    "Obras sin licencia o no ajustadas al proyecto (inspección urbanística)",
+    "Deficiencias en la vía (baches, alcantarillas, farolas, ramas o cables)",
+    "Desperfectos en mobiliario urbano o pintadas/grafitis",
+    "Limpieza y residuos (basura, enseres, escombros o deyecciones)",
+    "Vertidos ilegales de aguas residuales, aceites o contaminantes",
+    "Poda o tala no autorizada de arbolado público o protegido",
+    "Solar en mal estado (vallado, basura o riesgo de incendio)",
+    "Acampada o pernocta no autorizada"
+  ],
+  "Convivencia y animales": [
+    "Ruidos y molestias (vía pública, locales, domicilios o botellón)",
+    "Consumo de alcohol en vía pública fuera de zonas autorizadas",
+    "Mendicidad o venta ambulante no autorizada",
+    "Tenencia de animales (sueltos, bozal PPP, microchip o cartilla)",
+    "Animal abandonado, extraviado o herido"
+  ],
+  "Establecimientos y hostelería": [
+    "Control de terrazas de hostelería",
+    "Inspección de licencias, aforo y medidas de seguridad",
+    "Incumplimiento de horarios de cierre",
+    "Venta de alcohol o tabaco a menores",
+    "Derecho de admisión y seguridad privada (habilitación TIP)"
+  ],
+  "Asistencia y servicios": [
+    "Menor en riesgo, absentismo o desamparo (Servicios Sociales / Fiscalía de Menores)",
+    "Persona mayor o vulnerable desorientada o en necesidad (Servicios Sociales)",
+    "Fallecimiento natural sin indicios de criminalidad",
+    "Colaboración con bomberos o servicios sanitarios",
+    "Hallazgo de objetos o documentación",
+    "Comprobación de residencia o convivencia",
+    "Notificación o citación administrativa"
+  ]
+};
+const TAREAS_CATALOGO = Object.values(TAREAS_POR_CATEGORIA).flat();
+const categoriaDe = (t) => Object.keys(TAREAS_POR_CATEGORIA).find((c) => TAREAS_POR_CATEGORIA[c].includes(t)) || "";
+const sinTildes = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 let modoDocumento = "diligencia";
 const catalogoActual = () => (modoDocumento === "informe" ? TAREAS_CATALOGO : DELITOS_CATALOGO);
@@ -203,9 +256,9 @@ function poblarDatalistDelitos() {
 
 function renderDelitosDropdown(filtro = "") {
   if (!delitosDropdownEl) return;
-  const q = filtro.trim().toLowerCase();
+  const q = sinTildes(filtro.trim());
   const coincidencias = q
-    ? catalogoActual().filter((d) => d.toLowerCase().includes(q))
+    ? catalogoActual().filter((d) => sinTildes(`${d} ${modoDocumento === "informe" ? categoriaDe(d) : ""}`).includes(q))
     : catalogoActual();
 
   delitosDropdownEl.innerHTML = "";
@@ -214,7 +267,17 @@ function renderDelitosDropdown(filtro = "") {
     return;
   }
 
-  coincidencias.slice(0, 12).forEach((delito) => {
+  const limite = modoDocumento === "informe" ? coincidencias.length : 12;
+  let categoriaPrevia = "";
+  coincidencias.slice(0, limite).forEach((delito) => {
+    const categoria = modoDocumento === "informe" ? categoriaDe(delito) : "";
+    if (categoria !== categoriaPrevia) {
+      const rotulo = document.createElement("div");
+      rotulo.textContent = categoria;
+      rotulo.style.cssText = "padding:8px 12px;font-weight:700;font-size:0.8rem;text-transform:uppercase;opacity:0.65";
+      delitosDropdownEl.appendChild(rotulo);
+      categoriaPrevia = categoria;
+    }
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "autocomplete-item";
