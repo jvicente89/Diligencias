@@ -176,13 +176,25 @@ const DELITOS_CATALOGO = [
   "Prevención de seguridad ciudadana (LO 4/2015)"
 ];
 
+// Tareas para informes (lista provisional)
+const TAREAS_CATALOGO = [
+  "Ocupación de vía pública",
+  "Señalización y mobiliario urbano dañado",
+  "Vehículo abandonado en vía pública",
+  "Control de obras en vía pública",
+  "Comprobación de residencia"
+];
+
+let modoDocumento = "diligencia";
+const catalogoActual = () => (modoDocumento === "informe" ? TAREAS_CATALOGO : DELITOS_CATALOGO);
+
 const delitosListEl = document.getElementById("delitosList");
 const delitosDropdownEl = document.getElementById("delitosDropdown");
 
 function poblarDatalistDelitos() {
   if (!delitosListEl) return;
   delitosListEl.innerHTML = "";
-  DELITOS_CATALOGO.forEach((delito) => {
+  catalogoActual().forEach((delito) => {
     const opt = document.createElement("option");
     opt.value = delito;
     delitosListEl.appendChild(opt);
@@ -193,8 +205,8 @@ function renderDelitosDropdown(filtro = "") {
   if (!delitosDropdownEl) return;
   const q = filtro.trim().toLowerCase();
   const coincidencias = q
-    ? DELITOS_CATALOGO.filter((d) => d.toLowerCase().includes(q))
-    : DELITOS_CATALOGO;
+    ? catalogoActual().filter((d) => d.toLowerCase().includes(q))
+    : catalogoActual();
 
   delitosDropdownEl.innerHTML = "";
   if (!coincidencias.length) {
@@ -226,6 +238,29 @@ tipoActuacionEl.addEventListener("input", () => renderDelitosDropdown(tipoActuac
 tipoActuacionEl.addEventListener("blur", () => {
   setTimeout(() => delitosDropdownEl.classList.add("hidden"), 150);
 });
+
+// Cambio entre Diligencias e Informes (cada uno recuerda su selección)
+const seleccionPorModo = { diligencia: "", informe: "" };
+function cambiarModo(modo) {
+  const esInforme = modo === "informe";
+  seleccionPorModo[modoDocumento] = tipoActuacionEl.value;
+  modoDocumento = esInforme ? "informe" : "diligencia";
+  tipoActuacionEl.value = seleccionPorModo[modoDocumento];
+  tipoActuacionEl.placeholder = esInforme ? "Ej. Ocupación de vía pública..." : "Ej. Hurto, Robo con fuerza, Seguridad vial...";
+  const etiqueta = document.querySelector('label[for="tipoActuacion"]');
+  if (etiqueta) etiqueta.textContent = esInforme ? "Tarea administrativa (escribe para filtrar)" : "Tipo de delito / diligencia (escribe para filtrar)";
+  const titulo = document.querySelector("h1");
+  if (titulo) titulo.textContent = esInforme ? "Informes" : "Diligencias de Prevención";
+  [["btnModoDiligencia", !esInforme], ["btnModoInforme", esInforme]].forEach(([id, activo]) => {
+    const boton = document.getElementById(id);
+    boton.className = activo ? "btn add-btn" : "btn secondary";
+    boton.setAttribute("aria-pressed", String(activo));
+  });
+  poblarDatalistDelitos();
+  delitosDropdownEl.classList.add("hidden");
+}
+document.getElementById("btnModoDiligencia").addEventListener("click", () => cambiarModo("diligencia"));
+document.getElementById("btnModoInforme").addEventListener("click", () => cambiarModo("informe"));
 
 const indicativoInputEl = document.getElementById("indicativoInput");
 const btnAddIndicativo = document.getElementById("btnAddIndicativo");
@@ -720,7 +755,7 @@ function construirParrafosCabeceraDiligencia() {
   const lugarStr = (lugarHechosEl.value || "").trim() || "[LUGAR DE LOS HECHOS]";
 
   const p1 = `En Valencia, el ${fechaInicioStr}, en dependencias de la ${dependencia}, ${agentesTexto} por medio de la presente, HACEN CONSTAR:`;
-  const p2 = `Que siendo ${horaServicioStr} del servicio del día ${fechaServicioStr} y mientras los agentes anteriormente nombrados realizaban servicio de patrulla con indicativo ${indicativosStr} desde la sala CISE comisionan a esta dotación policial en ${lugarStr}, informando de los hechos que a continuación se detallan.`;
+  const p2 = `Que siendo ${horaServicioStr.replace(/^a /, "")} del servicio del día ${fechaServicioStr} y mientras los agentes anteriormente nombrados realizaban servicio de patrulla con indicativo ${indicativosStr} desde la sala CISE comisionan a esta dotación policial en ${lugarStr}, informando de los hechos que a continuación se detallan.`;
   return { p1, p2 };
 }
 
@@ -754,7 +789,7 @@ btnGenerarIA.addEventListener("click", async () => {
 
   const contexto = [
     `SIRE: ${numSireEl.value.trim() || "—"}`,
-    `Tipo de delito / diligencia: ${tipoDelitoTexto}`,
+    `${modoDocumento === "informe" ? "Tarea del informe" : "Tipo de delito / diligencia"}: ${tipoDelitoTexto}`,
     `Fecha actuación: ${formatearFechaActuacion(fechaActuacionEl.value)}`,
     `Lugar: ${lugarHechosEl.value.trim() || "—"}`,
     `Indicativos: ${obtenerIndicativosTexto()}`,
@@ -774,7 +809,7 @@ btnGenerarIA.addEventListener("click", async () => {
 
   const { p1, p2 } = construirParrafosCabeceraDiligencia();
   const prompt =
-    "Redacta una diligencia a prevención de Policía Local de Valencia. " +
+    `Redacta ${modoDocumento === "informe" ? "un informe" : "una diligencia a prevención"} de Policía Local de Valencia. ` +
     "OBLIGATORIO: Comienza EXACTAMENTE con estos dos párrafos literales:\n" +
     p1 + "\n\n" + p2 + "\n\n" +
     "A continuación, desarrolla el relato objetivo a partir del dictado de la intervención y los datos estructurados. " +
@@ -892,7 +927,9 @@ btnExportWord.addEventListener("click", async () => {
   const { p1, p2 } = construirParrafosCabeceraDiligencia();
   const delitoMayus = ((tipoActuacionEl.value || "").trim() || "[DELITO]").toUpperCase();
   const children = [
-    p(`DILIGENCIAS A PREVENCIÓN POR ${delitoMayus}.`, { bold: true, alignment: AlignmentType.LEFT }),
+    p(modoDocumento === "informe"
+      ? `INFORME${tipoActuacionEl.value.trim() ? ": " + delitoMayus : ""}.`
+      : `DILIGENCIAS A PREVENCIÓN POR ${delitoMayus}.`, { bold: true, alignment: AlignmentType.LEFT }),
     p(p1),
     p(p2),
   ];
@@ -927,7 +964,7 @@ btnExportWord.addEventListener("click", async () => {
     children.push(p(`NORMATIVA / REFERENCIA: ${normativaRefEl.value.trim()}`, { alignment: AlignmentType.LEFT }));
   }
 
-  (minutaFinalEl.value || "").replace(/\*\*/g, "").split("\n").forEach((linea) => {
+  (minutaFinalEl.value || "").replace(/\*\*/g, "").replace(/Que siendo a las /g, "Que siendo las ").split("\n").forEach((linea) => {
     const t = linea.trim();
     if (t && t !== p1.trim() && t !== p2.trim()) children.push(p(t));
   });
@@ -980,7 +1017,7 @@ btnExportWord.addEventListener("click", async () => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `diligencia_prevencion_${new Date().toISOString().slice(0, 10)}.docx`;
+  a.download = `${modoDocumento === "informe" ? "informe" : "diligencia_prevencion"}_${new Date().toISOString().slice(0, 10)}.docx`;
   a.click();
   URL.revokeObjectURL(url);
 });
@@ -1137,6 +1174,7 @@ function serializarBorrador() {
     lugarHechos: lugarHechosEl ? lugarHechosEl.value : "",
     dependenciaTxt: dependenciaTxtEl ? dependenciaTxtEl.value : "",
     tipoActuacion: tipoActuacionEl ? tipoActuacionEl.value : "",
+    modo: modoDocumento,
     indicativos: [...indicativos],
     nips: [...nips],
     personas: personas.map((p) => ({ ...p })),
@@ -1179,6 +1217,7 @@ function restaurarBorradorLocal() {
     if (fechaActuacionEl && typeof data.fechaActuacion === "string") fechaActuacionEl.value = data.fechaActuacion;
     if (lugarHechosEl && typeof data.lugarHechos === "string") lugarHechosEl.value = data.lugarHechos;
     if (dependenciaTxtEl && typeof data.dependenciaTxt === "string") dependenciaTxtEl.value = data.dependenciaTxt;
+    cambiarModo(data.modo);
     if (tipoActuacionEl && typeof data.tipoActuacion === "string") tipoActuacionEl.value = data.tipoActuacion;
     if (efectosIntervenidosEl && typeof data.efectosIntervenidos === "string") efectosIntervenidosEl.value = data.efectosIntervenidos;
     if (normativaRefEl && typeof data.normativaRef === "string") normativaRefEl.value = data.normativaRef;
