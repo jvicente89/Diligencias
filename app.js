@@ -314,6 +314,8 @@ const camDniInputEl = document.getElementById("camDniInput");
 const personaRolEl = document.getElementById("personaRol");
 const personaDniEl = document.getElementById("personaDni");
 const personaNombreEl = document.getElementById("personaNombre");
+const personaPadreEl = document.getElementById("personaPadre");
+const personaMadreEl = document.getElementById("personaMadre");
 const personaDomicilioEl = document.getElementById("personaDomicilio");
 const personaObsEl = document.getElementById("personaObs");
 const personaNacimientoEl = document.getElementById("personaNacimiento");
@@ -330,8 +332,6 @@ const vehObsEl = document.getElementById("vehObs");
 const btnAddVehiculo = document.getElementById("btnAddVehiculo");
 const vehiculosListEl = document.getElementById("vehiculosList");
 
-const efectosIntervenidosEl = document.getElementById("efectosIntervenidos");
-const normativaRefEl = document.getElementById("normativaRef");
 const piePaginaDestinoEl = document.getElementById("piePaginaDestino");
 
 const dictadoIntervencionEl = document.getElementById("dictadoIntervencion");
@@ -503,6 +503,11 @@ function formatearFiliacionPersona(per) {
   const nombre = (per.nombre || "").trim();
   if (nombre) partes.push(`**${nombre}**`);
 
+  const padre = (per.padre || "").trim();
+  const madre = (per.madre || "").trim();
+  if (padre) partes.push(`hijo de ${padre}`);
+  if (madre) partes.push(`y de ${madre}`);
+
   const docInfo = detectarTipoDocumento(per.dni);
   if (docInfo && docInfo.valor) {
     partes.push(`con ${docInfo.tipo} **${docInfo.valor}**`);
@@ -573,6 +578,8 @@ btnAddPersona.addEventListener("click", () => {
     rol: personaRolEl.value,
     dni: personaDniEl.value.trim(),
     nombre: personaNombreEl.value.trim(),
+    padre: personaPadreEl ? personaPadreEl.value.trim() : "",
+    madre: personaMadreEl ? personaMadreEl.value.trim() : "",
     nacimiento: personaNacimientoEl ? personaNacimientoEl.value.trim() : "",
     domicilio: personaDomicilioEl.value.trim(),
     telefono: personaTelefonoEl ? personaTelefonoEl.value.trim() : "",
@@ -585,6 +592,8 @@ btnAddPersona.addEventListener("click", () => {
   personas.push(p);
   personaDniEl.value = "";
   personaNombreEl.value = "";
+  if (personaPadreEl) personaPadreEl.value = "";
+  if (personaMadreEl) personaMadreEl.value = "";
   if (personaNacimientoEl) personaNacimientoEl.value = "";
   personaDomicilioEl.value = "";
   if (personaTelefonoEl) personaTelefonoEl.value = "";
@@ -837,7 +846,7 @@ btnGenerarIA.addEventListener("click", async () => {
   const sustituciones = [];
   const personasIA = personas.map((per, idx) => {
     const token = `[PERSONA_${idx + 1}]`;
-    [per.nombre, per.dni, per.domicilio, per.telefono].forEach((valor) => {
+    [per.nombre, per.padre, per.madre, per.dni, per.domicilio, per.telefono].forEach((valor) => {
       if (String(valor || "").trim()) sustituciones.push({ valor: String(valor).trim(), token });
     });
     return `${token}: persona con condición «${per.rol || "no especificada"}». Cuando aparezca en el relato, inserta este marcador en el punto exacto en que se la menciona por primera vez.`;
@@ -861,8 +870,6 @@ btnGenerarIA.addEventListener("click", async () => {
     `${modoDocumento === "informe" ? "Tarea del informe" : "Tipo de diligencia"}: ${tipoDelitoTexto}`,
     `Personas que pueden aparecer en el relato (conservar literalmente sus marcadores):\n${personasIA.join("\n") || "No se han facilitado personas identificadas."}`,
     `Vehículos (conservar literalmente los marcadores de matrícula):\n${vehiculosIA.join("\n") || "Ninguno."}`,
-    `Efectos: ${efectosIntervenidosEl.value.trim() || "No constan."}`,
-    `Normativa indicada por el usuario: ${normativaRefEl.value.trim() || "No indicada."}`,
   ].join("\n");
 
   const { p1, p2 } = construirParrafosCabeceraDiligencia();
@@ -1028,15 +1035,6 @@ btnExportWord.addEventListener("click", async () => {
     });
   }
 
-  if (efectosIntervenidosEl.value.trim()) {
-    children.push(p("EFECTOS INTERVENIDOS:", { bold: true, alignment: AlignmentType.LEFT }));
-    children.push(p(efectosIntervenidosEl.value.trim()));
-  }
-
-  if (normativaRefEl.value.trim()) {
-    children.push(p(`NORMATIVA / REFERENCIA: ${normativaRefEl.value.trim()}`, { alignment: AlignmentType.LEFT }));
-  }
-
   (minutaFinalEl.value || "").replace(/\*\*/g, "").replace(/Que siendo a las /g, "Que siendo las ").split("\n").forEach((linea) => {
     const t = linea.trim();
     const variantes = ["sala", "patrulla"].map((o) => construirParrafosCabeceraDiligencia(o).p2);
@@ -1113,7 +1111,7 @@ btnLimpiar.addEventListener("click", () => {
   renderChips(nips, nipsListEl);
   renderPersonas();
   renderVehiculos();
-  [numSireEl, fechaActuacionEl, lugarHechosEl, tipoActuacionEl, efectosIntervenidosEl, normativaRefEl, personaNacimientoEl, personaTelefonoEl, dictadoIntervencionEl, minutaFinalEl].forEach(
+  [numSireEl, fechaActuacionEl, lugarHechosEl, tipoActuacionEl, personaNacimientoEl, personaTelefonoEl, dictadoIntervencionEl, minutaFinalEl, personaPadreEl, personaMadreEl].forEach(
     (el) => (el.value = "")
   );
   document.getElementById("origenAviso").value = "sala";
@@ -1176,13 +1174,6 @@ function construirBorradorLocalMinuta() {
       lines.push(`- Matrícula: ${veh.matricula || "[NO CONSTA]"}; vehículo: ${[veh.marca, veh.modelo].filter(Boolean).join(" ") || "[NO CONSTA]"}; color: ${veh.color || "[NO CONSTA]"}. ${veh.obs || ""}`.trim());
     });
     lines.push("");
-  }
-
-  if ((efectosIntervenidosEl.value || "").trim()) {
-    lines.push(`EFECTOS INTERVENIDOS: ${efectosIntervenidosEl.value.trim()}`, "");
-  }
-  if ((normativaRefEl.value || "").trim()) {
-    lines.push(`NORMATIVA / DILIGENCIAS COMPLEMENTARIAS: ${normativaRefEl.value.trim()}`);
   }
 
   return lines.join("\n").trim();
@@ -1269,8 +1260,6 @@ function serializarBorrador() {
     nips: [...nips],
     personas: personas.map((p) => ({ ...p })),
     vehiculos: vehiculos.map((v) => ({ ...v })),
-    efectosIntervenidos: efectosIntervenidosEl ? efectosIntervenidosEl.value : "",
-    normativaRef: normativaRefEl ? normativaRefEl.value : "",
     piePaginaDestino: piePaginaDestinoEl ? piePaginaDestinoEl.value : "",
     dictadoIntervencion: dictadoIntervencionEl ? dictadoIntervencionEl.value : "",
     minutaFinal: minutaFinalEl ? minutaFinalEl.value : "",
@@ -1310,8 +1299,6 @@ function restaurarBorradorLocal() {
     cambiarModo(data.modo);
     document.getElementById("origenAviso").value = data.origenAviso || "sala";
     if (tipoActuacionEl && typeof data.tipoActuacion === "string") tipoActuacionEl.value = data.tipoActuacion;
-    if (efectosIntervenidosEl && typeof data.efectosIntervenidos === "string") efectosIntervenidosEl.value = data.efectosIntervenidos;
-    if (normativaRefEl && typeof data.normativaRef === "string") normativaRefEl.value = data.normativaRef;
     if (piePaginaDestinoEl && typeof data.piePaginaDestino === "string") piePaginaDestinoEl.value = data.piePaginaDestino;
     if (dictadoIntervencionEl && typeof data.dictadoIntervencion === "string") dictadoIntervencionEl.value = data.dictadoIntervencion;
     if (minutaFinalEl && typeof data.minutaFinal === "string") minutaFinalEl.value = data.minutaFinal;

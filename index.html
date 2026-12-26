@@ -181,6 +181,14 @@
           <label for="personaNombre">Nombre y apellidos</label>
           <input type="text" id="personaNombre" placeholder="Nombre y apellidos" />
         </div>
+        <div class="field">
+          <label for="personaPadre">Nombre del padre (opcional)</label>
+          <input type="text" id="personaPadre" placeholder="Nombre y apellidos del padre" />
+        </div>
+        <div class="field">
+          <label for="personaMadre">Nombre de la madre (opcional)</label>
+          <input type="text" id="personaMadre" placeholder="Nombre y apellidos de la madre" />
+        </div>
       </div>
       <div class="grid-2">
         <div class="field">
@@ -254,30 +262,16 @@
       <div id="vehiculosList" class="records-list" aria-live="polite"></div>
     </section>
 
-    <!-- 5. Efectos intervenidos y normativa -->
+    <!-- Pie de página del documento -->
+    <div class="field">
+      <label for="piePaginaDestino">Pie de página / destino (última hoja, debajo de los NIP)</label>
+      <input type="text" id="piePaginaDestino" value="A/A COMISARIA POLICIA NACIONAL MARITIMO (Valencia)" />
+    </div>
+
+    <!-- 5. Redacción con IA a partir del dictado -->
     <section class="card">
       <div class="card-header">
         <span class="step-num">5</span>
-        <h2>Efectos Intervenidos y Normativa</h2>
-      </div>
-      <div class="field">
-        <label for="efectosIntervenidos">Efectos / sustancias / documentación intervenida</label>
-        <textarea id="efectosIntervenidos" rows="2" placeholder="Detalle, peso aproximado, precinto o cadena de custodia..."></textarea>
-      </div>
-      <div class="field">
-        <label for="normativaRef">Normativa / diligencias complementarias (revisar antes de emitir)</label>
-        <input type="text" id="normativaRef" placeholder="Ej. LO 4/2015, Acta de intervención, dación de cuenta..." />
-      </div>
-      <div class="field">
-        <label for="piePaginaDestino">Pie de página / destino (última hoja, debajo de los NIP)</label>
-        <input type="text" id="piePaginaDestino" value="A/A COMISARIA POLICIA NACIONAL MARITIMO (Valencia)" />
-      </div>
-    </section>
-
-    <!-- 6. Redacción con IA a partir del dictado -->
-    <section class="card">
-      <div class="card-header">
-        <span class="step-num">6</span>
         <h2>Dictado de la Intervención y Minuta IA</h2>
       </div>
 
