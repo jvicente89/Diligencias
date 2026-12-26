@@ -7,8 +7,6 @@
   <link rel="stylesheet" href="style.css" />
   <!-- Librería para generar archivos Word (.docx) 100% en el navegador -->
   <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
-  <!-- OCR 100% local en el navegador (sin subir fotos de DNI a servidores) -->
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- Cliente de Supabase -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -170,17 +168,7 @@
         <h2>Personas Implicadas / Identificadas</h2>
       </div>
 
-      <div class="camera-bar">
-        <label class="btn camera-btn" for="camDniInput">
-          🪪 Foto DNI (OCR Local sin subir)
-        </label>
-        <input type="file" id="camDniInput" accept="image/*" capture="environment" class="hidden" />
-      </div>
-      <small class="hint-text">
-        Consejo RGPD: el OCR local intenta leer texto/MRZ sin enviar la foto a la IA. Revisa siempre nombre, DNI y domicilio.
-      </small>
-
-      <div class="grid-3 mt-10">
+      <div class="grid-3">
         <div class="field">
           <label for="personaRol">Condición</label>
           <select id="personaRol">
@@ -247,25 +235,22 @@
         <h2>Vehículos Implicados</h2>
       </div>
 
-      <div class="camera-bar">
-        <label class="btn camera-btn" for="camVehiculoInput">
-          🚗 Foto Vehículo (IA: placa, marca, modelo)
-        </label>
-        <input type="file" id="camVehiculoInput" accept="image/*" capture="environment" class="hidden" />
-      </div>
-
-      <div class="grid-4 mt-10">
+      <div class="grid-4">
         <div class="field">
           <label for="vehMatricula">Matrícula</label>
           <input type="text" id="vehMatricula" placeholder="Ej. 1234ABC" />
         </div>
-        <div class="field">
-          <label for="vehMarca">Marca</label>
-          <input type="text" id="vehMarca" placeholder="Ej. Seat" />
+        <div class="field autocomplete-field">
+          <label for="vehMarca">Marca (coche / moto)</label>
+          <input type="text" id="vehMarca" list="vehMarcasList" autocomplete="off" placeholder="Ej. Seat, Yamaha..." />
+          <datalist id="vehMarcasList"></datalist>
+          <div id="vehMarcasDropdown" class="autocomplete-menu hidden" role="listbox" aria-label="Sugerencias de marcas"></div>
         </div>
-        <div class="field">
+        <div class="field autocomplete-field">
           <label for="vehModelo">Modelo</label>
-          <input type="text" id="vehModelo" placeholder="Ej. León" />
+          <input type="text" id="vehModelo" list="vehModelosList" autocomplete="off" placeholder="Ej. León, TMAX..." />
+          <datalist id="vehModelosList"></datalist>
+          <div id="vehModelosDropdown" class="autocomplete-menu hidden" role="listbox" aria-label="Sugerencias de modelos"></div>
         </div>
         <div class="field">
           <label for="vehColor">Color</label>

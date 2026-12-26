@@ -308,7 +308,7 @@ const nipInputEl = document.getElementById("nipInput");
 const btnAddNip = document.getElementById("btnAddNip");
 const nipsListEl = document.getElementById("nipsList");
 
-const camDniInputEl = document.getElementById("camDniInput");
+
 const personaRolEl = document.getElementById("personaRol");
 const personaDniEl = document.getElementById("personaDni");
 const personaNombreEl = document.getElementById("personaNombre");
@@ -321,7 +321,7 @@ const personaTelefonoEl = document.getElementById("personaTelefono");
 const btnAddPersona = document.getElementById("btnAddPersona");
 const personasListEl = document.getElementById("personasList");
 
-const camVehiculoInputEl = document.getElementById("camVehiculoInput");
+
 const vehMatriculaEl = document.getElementById("vehMatricula");
 const vehMarcaEl = document.getElementById("vehMarca");
 const vehModeloEl = document.getElementById("vehModelo");
@@ -683,121 +683,250 @@ btnAddVehiculo.addEventListener("click", () => {
   renderVehiculos();
 });
 
-// 1) OCR 100% local para DNI (sin enviar foto a terceros)
-camDniInputEl.addEventListener("change", async (e) => {
-  const file = e.target.files?.[0];
-  if (!file || !window.Tesseract) return;
-  setStatus("Procesando DNI con OCR local (sin subir la foto)...", "info");
-  try {
-    const { data } = await window.Tesseract.recognize(file, "spa");
-    const texto = data.text || "";
-    const matchDni = texto.match(/\b[0-9XYZ][0-9]{7}[A-Z]\b/i);
-    if (matchDni) personaDniEl.value = matchDni[0].toUpperCase();
-    const lineas = texto.split("\n").map((l) => l.trim()).filter(Boolean);
-    if (!personaNombreEl.value && lineas.length > 1) {
-      personaNombreEl.value = lineas.slice(0, 2).join(" ");
+// Primera palabra siempre en mayúscula (sin alterar el resto si ya escribió mayúsculas/siglas)
+function capitalizarPrimeraPalabra(texto) {
+  const s = String(texto || "");
+  if (!s) return "";
+  return s.replace(/^(\s*)(\p{L})/u, (_, espacios, letra) => espacios + letra.toUpperCase());
+}
+
+[personaNombreEl, personaPadreEl, personaMadreEl, personaDomicilioEl].forEach((el) => {
+  if (!el) return;
+  el.addEventListener("input", () => {
+    const pos = el.selectionStart;
+    const nuevo = capitalizarPrimeraPalabra(el.value);
+    if (el.value !== nuevo) {
+      el.value = nuevo;
+      if (typeof pos === "number") el.setSelectionRange(pos, pos);
     }
-    setStatus("OCR local completado. Verifica y completa los campos antes de añadir.", "ok");
-  } catch (err) {
-    setStatus(`Error en OCR local: ${err.message}`, "error");
-  } finally {
-    camDniInputEl.value = "";
-  }
+  });
+  el.addEventListener("blur", () => {
+    el.value = capitalizarPrimeraPalabra(el.value.trim());
+  });
 });
 
-// 2) Cámara + Gemini Vision para vehículo (matrícula, marca, modelo, color)
-function fileToBase64(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const res = String(reader.result || "");
-      resolve(res.split(",")[1] || "");
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
+// Catálogo amplio de marcas y modelos de coches y motos (España / Europa)
+const VEHICULOS_CATALOGO = {
+  // Coches
+  "Abarth": ["500", "595", "695", "124 Spider", "500e", "600e"],
+  "Alfa Romeo": ["Giulia", "Stelvio", "Tonale", "Junior", "Giulietta", "MiTo", "147", "159"],
+  "Audi": ["A1", "A3", "A4", "A5", "A6", "A7", "A8", "Q2", "Q3", "Q4 e-tron", "Q5", "Q7", "Q8", "TT", "e-tron GT"],
+  "BMW": ["Serie 1", "Serie 2", "Serie 3", "Serie 4", "Serie 5", "Serie 6", "Serie 7", "X1", "X2", "X3", "X4", "X5", "X6", "X7", "iX1", "iX3", "i4", "Z4"],
+  "BYD": ["Atto 3", "Dolphin", "Seal", "Seal U", "Han", "Tang"],
+  "Chevrolet": ["Aveo", "Captiva", "Cruze", "Kalos", "Matiz", "Orlando", "Spark", "Trax"],
+  "Chrysler": ["300C", "Grand Voyager", "PT Cruiser", "Sebring"],
+  "Citroën": ["C1", "C2", "C3", "C3 Aircross", "C4", "C4 Cactus", "C4 Picasso", "C4 SpaceTourer", "C5", "C5 Aircross", "C5 X", "Berlingo", "Jumpy", "Jumper", "Saxo", "Xsara", "Xsara Picasso"],
+  "Cupra": ["Formentor", "León", "Ateca", "Born", "Tavascan", "Terramar"],
+  "Dacia": ["Sandero", "Sandero Stepway", "Duster", "Jogger", "Spring", "Logan", "Lodgy", "Dokker"],
+  "DS": ["DS 3", "DS 4", "DS 5", "DS 7", "DS 9"],
+  "Fiat": ["500", "500X", "500L", "500e", "Panda", "Tipo", "Punto", "Bravo", "600", "Doblò", "Ducato", "Fiorino", "Scudo"],
+  "Ford": ["Fiesta", "Focus", "Puma", "Kuga", "Mondeo", "Mustang", "Mustang Mach-E", "EcoSport", "Edge", "Explorer", "C-MAX", "S-MAX", "Galaxy", "Transit", "Transit Connect", "Transit Courier", "Tourneo Custom", "Ranger"],
+  "Honda": ["Civic", "Jazz", "HR-V", "ZR-V", "CR-V", "e:Ny1", "Accord"],
+  "Hyundai": ["i10", "i20", "i30", "i40", "Bayon", "Kona", "Tucson", "Santa Fe", "Ioniq", "Ioniq 5", "Ioniq 6", "ix20", "ix35", "Getz"],
+  "Infiniti": ["Q30", "QX30", "Q50", "Q60", "QX50", "QX70"],
+  "Jaguar": ["XE", "XF", "XJ", "E-Pace", "F-Pace", "I-Pace", "F-Type"],
+  "Jeep": ["Avenger", "Renegade", "Compass", "Cherokee", "Grand Cherokee", "Wrangler"],
+  "Kia": ["Picanto", "Rio", "Stonic", "Ceed", "XCeed", "Proceed", "Niro", "Sportage", "Sorento", "EV3", "EV6", "EV9", "Carens", "Soul"],
+  "Lancia": ["Ypsilon", "Delta", "Musa"],
+  "Land Rover": ["Range Rover", "Range Rover Sport", "Range Rover Velar", "Range Rover Evoque", "Discovery", "Discovery Sport", "Defender", "Freelander"],
+  "Lexus": ["LBX", "UX", "NX", "RX", "RZ", "CT", "IS", "ES"],
+  "Mazda": ["Mazda2", "Mazda3", "Mazda6", "CX-3", "CX-30", "CX-5", "CX-60", "CX-80", "MX-5", "MX-30"],
+  "Mercedes-Benz": ["Clase A", "Clase B", "Clase C", "Clase E", "Clase S", "CLA", "CLS", "GLA", "GLB", "GLC", "GLE", "GLS", "Clase G", "EQA", "EQB", "EQC", "EQE", "EQS", "Vito", "Clase V", "Sprinter", "Citan"],
+  "MG": ["MG3", "MG4", "MG5", "ZS", "HS", "Marvel R", "Cyberster"],
+  "Mini": ["Cooper", "One", "Countryman", "Clubman", "Paceman", "Aceman"],
+  "Mitsubishi": ["Space Star", "Colt", "ASX", "Eclipse Cross", "Outlander", "Montero", "L200"],
+  "Nissan": ["Micra", "Juke", "Qashqai", "X-Trail", "Ariya", "Leaf", "Note", "Pulsar", "Navara", "NV200", "Primastar"],
+  "Omoda": ["Omoda 5", "Omoda 9", "Jaecoo 7"],
+  "Opel": ["Corsa", "Astra", "Mokka", "Crossland", "Grandland", "Insignia", "Zafira", "Meriva", "Adam", "Combo", "Vivaro", "Movano"],
+  "Peugeot": ["108", "206", "207", "208", "307", "308", "407", "408", "508", "2008", "3008", "5008", "Rifter", "Partner", "Expert", "Boxer"],
+  "Porsche": ["911", "718 Boxster", "718 Cayman", "Cayenne", "Macan", "Panamera", "Taycan"],
+  "Renault": ["Twingo", "Clio", "Captur", "Mégane", "Mégane E-Tech", "Austral", "Arkana", "Symbioz", "Rafale", "Kadjar", "Scénic", "Grand Scénic", "Espace", "Koleos", "Laguna", "Zoe", "Kangoo", "Trafic", "Master"],
+  "Seat": ["Ibiza", "León", "Arona", "Ateca", "Tarraco", "Alhambra", "Altea", "Toledo", "Mii", "Córdoba"],
+  "Škoda": ["Fabia", "Scala", "Octavia", "Superb", "Kamiq", "Karoq", "Kodiaq", "Enyaq", "Citigo", "Rapid", "Yeti"],
+  "Smart": ["Fortwo", "Forfour", "#1", "#3"],
+  "SsangYong / KGM": ["Tivoli", "Korando", "Torres", "Rexton", "Musso", "Rodius"],
+  "Subaru": ["Impreza", "XV", "Crosstrek", "Forester", "Outback", "Solterra", "BRZ"],
+  "Suzuki": ["Ignis", "Swift", "Baleno", "Vitara", "S-Cross", "Jimny", "Across", "Swace"],
+  "Tesla": ["Model 3", "Model Y", "Model S", "Model X"],
+  "Toyota": ["Aygo", "Aygo X", "Yaris", "Yaris Cross", "Corolla", "C-HR", "Prius", "Camry", "RAV4", "Highlander", "Land Cruiser", "bZ4X", "Hilux", "Proace", "Proace City", "Auris", "Avensis", "Verso"],
+  "Volkswagen": ["up!", "Polo", "Golf", "ID.3", "ID.4", "ID.5", "ID.7", "T-Cross", "Taigo", "T-Roc", "Tiguan", "Touareg", "Passat", "Arteon", "Touran", "Sharan", "Caddy", "Transporter", "Multivan", "California", "Crafter", "Scirocco", "Beetle"],
+  "Volvo": ["EX30", "XC40", "EX40", "XC60", "XC90", "V40", "V60", "V90", "S60", "S90"],
+  // Motos y scooters
+  "Aprilia": ["RS 125", "RS 457", "RS 660", "Tuono 125", "Tuono 660", "Tuareg 660", "SR GT 125", "SR GT 200", "Shiver 900", "Dorsoduro"],
+  "Benelli": ["TRK 502", "TRK 502 X", "TRK 702", "Leoncino 500", "BN 125", "502C", "752S"],
+  "BMW Motorrad": ["G 310 R", "G 310 GS", "F 750 GS", "F 800 GS", "F 850 GS", "F 900 R", "F 900 XR", "F 900 GS", "R 1250 GS", "R 1300 GS", "R 1250 RT", "R nineT", "S 1000 RR", "S 1000 XR", "C 400 X", "C 400 GT", "CE 04"],
+  "CFMoto": ["300NK", "450NK", "450SR", "450MT", "650MT", "700CL-X", "800MT"],
+  "Derbi": ["Senda", "GPR 125", "Variant", "Boulevard"],
+  "Ducati": ["Monster", "Scrambler", "Multistrada V2", "Multistrada V4", "Panigale V2", "Panigale V4", "Streetfighter V2", "Streetfighter V4", "Hypermotard", "Diavel", "DesertX"],
+  "GasGas": ["EC 250", "EC 300", "ES 700", "SM 700"],
+  "Harley-Davidson": ["Sportster", "Iron 883", "Forty-Eight", "Nightster", "Street Bob", "Fat Boy", "Breakout", "Pan America", "Road King", "Street Glide"],
+  "Honda Moto": ["SH125i (Scoopy)", "SH150i", "SH350i", "PCX125", "Forza 125", "Forza 350", "Forza 750", "X-ADV", "ADV350", "Vision 110", "CB125F", "CB125R", "CB500F", "CB500X", "NX500", "CB650R", "CBR650R", "CB750 Hornet", "XL750 Transalp", "Africa Twin", "NC750X", "NT1100", "CMX500 Rebel", "CBR1000RR-R"],
+  "Husqvarna": ["Svartpilen 125", "Svartpilen 401", "Vitpilen 401", "701 Supermoto", "701 Enduro", "Norden 901", "TE 300"],
+  "Indian": ["Scout", "FTR", "Chief", "Springfield", "Chieftain"],
+  "Kawasaki": ["Z125", "Z400", "Z500", "Z650", "Z650RS", "Z900", "Z900RS", "Ninja 125", "Ninja 400", "Ninja 500", "Ninja 650", "Ninja ZX-6R", "Ninja ZX-10R", "Versys 650", "Versys 1000", "Vulcan S", "Eliminator 500", "J125", "J300"],
+  "Keeway": ["Superlight 125", "RKF 125", "Vieste 125", "Vieste 300", "Fact Evo"],
+  "KTM": ["125 Duke", "390 Duke", "790 Duke", "890 Duke", "990 Duke", "1290 Super Duke", "390 Adventure", "790 Adventure", "890 Adventure", "1290 Super Adventure", "EXC 250", "EXC 300", "690 SMC R"],
+  "Kymco": ["Agility City 125", "Agility S 125", "Super Dink 125", "Super Dink 350", "Downtown 350", "AK 550", "Like 125", "People S 125", "Xciting S 400", "DTX 125", "DTX 350"],
+  "Macbor": ["Montana XR1", "Montana XR5", "Rockster 125", "Eight Mile 125", "Eight Mile 500"],
+  "Mitt": ["125 MB", "125 PK", "125 RT", "330 GTS", "530 TT Adventure"],
+  "Moto Guzzi": ["V7", "V85 TT", "V9", "V100 Mandello", "Stelvio"],
+  "NIU": ["MQi GT", "NQi GTS", "RQi"],
+  "Peugeot Motocycles": ["Tweet 125", "Django 125", "Pulsion 125", "Metropolis 400", "Kisbee 50", "Speedfight"],
+  "Piaggio": ["Liberty 125", "Medley 125", "Beverly 300", "Beverly 400", "MP3 300", "MP3 400", "MP3 530", "Zip 50", "Typhoon"],
+  "Rieju": ["MRT 50", "MRT 125", "Century 125", "Aventura 500", "Tango 125"],
+  "Royal Enfield": ["Hunter 350", "Meteor 350", "Classic 350", "Himalayan 411", "Himalayan 450", "Interceptor 650", "Continental GT 650", "Super Meteor 650"],
+  "Silence": ["S01", "S01+", "S02"],
+  "Suzuki Moto": ["Address 125", "Burgman Street 125", "Burgman 400", "GSX-S125", "GSX-8S", "GSX-8R", "SV650", "V-Strom 650", "V-Strom 800", "V-Strom 1050", "GSX-R1000", "Hayabusa"],
+  "SYM": ["Symphony 125", "Symphony SR 125", "Jet 14 125", "Jet X 125", "Cruisym Alpha 125", "Cruisym Alpha 300", "Joymax Z+ 125", "Joymax Z+ 300", "Maxsym TL 508", "Fiddle 125"],
+  "Triumph": ["Trident 660", "Tiger Sport 660", "Tiger 850", "Tiger 900", "Tiger 1200", "Street Triple 765", "Speed Triple 1200", "Bonneville T100", "Bonneville T120", "Scrambler 400 X", "Speed 400"],
+  "Vespa": ["Primavera 50", "Primavera 125", "Sprint 125", "GTS 125", "GTS 300", "GTV 300", "LX 125"],
+  "Voge": ["125R", "300R", "300 Rally", "500DS", "525DSX", "650DSX", "900DSX", "SR1 125", "SR4 Max"],
+  "Yamaha": ["NMAX 125", "NMAX 155", "XMAX 125", "XMAX 300", "TMAX 560", "RayZR 125", "D'elight 125", "Tricity 125", "Tricity 300", "MT-125", "MT-03", "MT-07", "MT-09", "MT-10", "Tracer 7", "Tracer 9", "Ténéré 700", "XSR125", "XSR700", "XSR900", "YZF-R125", "YZF-R3", "YZF-R7", "YZF-R1", "Aerox 50", "Jog R"],
+  "Zontes": ["125 U", "125 G1", "M125", "M310", "M350", "E350", "350 T", "350 GK"]
+};
+
+const MARCAS_VEHICULOS = Object.keys(VEHICULOS_CATALOGO).sort((a, b) => a.localeCompare(b, "es"));
+const TODOS_MODELOS_VEHICULOS = Array.from(
+  new Set(Object.values(VEHICULOS_CATALOGO).flat())
+).sort((a, b) => a.localeCompare(b, "es"));
+
+const vehMarcasListEl = document.getElementById("vehMarcasList");
+const vehMarcasDropdownEl = document.getElementById("vehMarcasDropdown");
+const vehModelosListEl = document.getElementById("vehModelosList");
+const vehModelosDropdownEl = document.getElementById("vehModelosDropdown");
+
+function obtenerModelosParaMarca(marcaTxt) {
+  const q = sinTildes((marcaTxt || "").trim());
+  if (!q) return TODOS_MODELOS_VEHICULOS;
+  const exacta = MARCAS_VEHICULOS.find((m) => sinTildes(m) === q);
+  if (exacta) return VEHICULOS_CATALOGO[exacta];
+  const parciales = MARCAS_VEHICULOS.filter((m) => sinTildes(m).includes(q));
+  if (parciales.length) {
+    return Array.from(new Set(parciales.flatMap((m) => VEHICULOS_CATALOGO[m])));
+  }
+  return TODOS_MODELOS_VEHICULOS;
+}
+
+function poblarDatalistsVehiculos() {
+  if (vehMarcasListEl) {
+    vehMarcasListEl.innerHTML = "";
+    MARCAS_VEHICULOS.forEach((marca) => {
+      const opt = document.createElement("option");
+      opt.value = marca;
+      vehMarcasListEl.appendChild(opt);
+    });
+  }
+  actualizarDatalistModelos();
+}
+
+function actualizarDatalistModelos() {
+  if (!vehModelosListEl) return;
+  const modelos = obtenerModelosParaMarca(vehMarcaEl?.value || "");
+  vehModelosListEl.innerHTML = "";
+  modelos.forEach((mod) => {
+    const opt = document.createElement("option");
+    opt.value = mod;
+    vehModelosListEl.appendChild(opt);
   });
 }
 
-async function llamarProveedorTexto(promptText) {
-  const apiKey = (localStorage.getItem(API_KEY_STORAGE) || "").trim();
-  if (!apiKey) throw new Error("Falta la API Key gratuita de Gemini.");
-  const modelo = (localStorage.getItem(API_MODEL_STORAGE) || "").trim() || modeloPorDefecto();
+function renderDropdownAutocompletado(inputEl, dropdownEl, opciones, alSeleccionar) {
+  if (!inputEl || !dropdownEl) return;
+  const q = sinTildes(inputEl.value.trim());
+  const filtradas = q
+    ? opciones.filter((op) => sinTildes(op).includes(q))
+    : opciones;
 
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ contents: [{ parts: [{ text: promptText }] }] }),
-    }
-  );
-  if (!response.ok) {
-    const errData = await response.json().catch(() => ({}));
-    throw new Error(errData?.error?.message || `Gemini HTTP ${response.status}`);
-  }
-  const data = await response.json();
-  return (data?.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
-}
-
-async function llamarProveedorVision(promptText, base64, mimeType) {
-  const apiKey = (localStorage.getItem(API_KEY_STORAGE) || "").trim();
-  if (!apiKey) throw new Error("Falta la API Key gratuita de Gemini.");
-  const modelo = (localStorage.getItem(API_MODEL_STORAGE) || "").trim() || modeloPorDefecto();
-
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              { text: promptText },
-              { inlineData: { mimeType, data: base64 } },
-            ],
-          },
-        ],
-      }),
-    }
-  );
-  if (!response.ok) {
-    const errData = await response.json().catch(() => ({}));
-    throw new Error(errData?.error?.message || `Gemini HTTP ${response.status}`);
-  }
-  const data = await response.json();
-  return (data?.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
-}
-
-camVehiculoInputEl.addEventListener("change", async (e) => {
-  const file = e.target.files?.[0];
-  if (!file) return;
-  const apiKey = localStorage.getItem(API_KEY_STORAGE);
-  if (!apiKey) {
-    setStatus("Configura tu Gemini API Key en «Ajustes IA» para leer vehículos por foto.", "warn");
-    settingsModal.classList.remove("hidden");
-    camVehiculoInputEl.value = "";
+  dropdownEl.innerHTML = "";
+  if (!filtradas.length) {
+    dropdownEl.classList.add("hidden");
     return;
   }
-  setStatus("Analizando vehículo con IA...", "info");
-  try {
-    const base64 = await fileToBase64(file);
-    const promptVision =
-      "Extrae de esta fotografía de vehículo un JSON estricto con claves: matricula, marca, modelo, color. Si algún dato no es legible, usa ''. Sin markdown.";
-    const rawText = await llamarProveedorVision(promptVision, base64, file.type || "image/jpeg");
-    const raw = rawText.replace(/```json|```/g, "").trim();
-    const parsed = JSON.parse(raw);
-    if (parsed.matricula) vehMatriculaEl.value = String(parsed.matricula).toUpperCase();
-    if (parsed.marca) vehMarcaEl.value = parsed.marca;
-    if (parsed.modelo) vehModeloEl.value = parsed.modelo;
-    if (parsed.color) vehColorEl.value = parsed.color;
-    setStatus("Datos del vehículo cargados. Revísalos y pulsa «+ Añadir vehículo».", "ok");
-  } catch (err) {
-    setStatus(`Error leyendo vehículo: ${err.message}`, "error");
-  } finally {
-    camVehiculoInputEl.value = "";
-  }
-});
+
+  filtradas.slice(0, 40).forEach((valor) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "autocomplete-item";
+    btn.setAttribute("role", "option");
+    btn.textContent = valor;
+    btn.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      inputEl.value = valor;
+      dropdownEl.classList.add("hidden");
+      if (alSeleccionar) alSeleccionar(valor);
+    });
+    dropdownEl.appendChild(btn);
+  });
+
+  dropdownEl.classList.remove("hidden");
+}
+
+poblarDatalistsVehiculos();
+
+if (vehMarcaEl && vehMarcasDropdownEl) {
+  vehMarcaEl.addEventListener("focus", () => {
+    renderDropdownAutocompletado(vehMarcaEl, vehMarcasDropdownEl, MARCAS_VEHICULOS, () => {
+      actualizarDatalistModelos();
+    });
+  });
+  vehMarcaEl.addEventListener("input", () => {
+    actualizarDatalistModelos();
+    renderDropdownAutocompletado(vehMarcaEl, vehMarcasDropdownEl, MARCAS_VEHICULOS, () => {
+      actualizarDatalistModelos();
+    });
+  });
+  vehMarcaEl.addEventListener("blur", () => {
+    setTimeout(() => vehMarcasDropdownEl.classList.add("hidden"), 150);
+  });
+}
+
+if (vehModeloEl && vehModelosDropdownEl) {
+  vehModeloEl.addEventListener("focus", () => {
+    const modelos = obtenerModelosParaMarca(vehMarcaEl?.value || "");
+    renderDropdownAutocompletado(vehModeloEl, vehModelosDropdownEl, modelos, (modeloElegido) => {
+      // Si el usuario eligió el modelo antes que la marca y es único, autocompleta la marca
+      if (vehMarcaEl && !vehMarcaEl.value.trim()) {
+        const marcasCoincidentes = MARCAS_VEHICULOS.filter((m) =>
+          VEHICULOS_CATALOGO[m].includes(modeloElegido)
+        );
+        if (marcasCoincidentes.length === 1) {
+          vehMarcaEl.value = marcasCoincidentes[0];
+          actualizarDatalistModelos();
+        }
+      }
+    });
+  });
+  vehModeloEl.addEventListener("input", () => {
+    const modelos = obtenerModelosParaMarca(vehMarcaEl?.value || "");
+    renderDropdownAutocompletado(vehModeloEl, vehModelosDropdownEl, modelos, (modeloElegido) => {
+      if (vehMarcaEl && !vehMarcaEl.value.trim()) {
+        const marcasCoincidentes = MARCAS_VEHICULOS.filter((m) =>
+          VEHICULOS_CATALOGO[m].includes(modeloElegido)
+        );
+        if (marcasCoincidentes.length === 1) {
+          vehMarcaEl.value = marcasCoincidentes[0];
+          actualizarDatalistModelos();
+        }
+      }
+    });
+  });
+  vehModeloEl.addEventListener("blur", () => {
+    setTimeout(() => vehModelosDropdownEl.classList.add("hidden"), 150);
+  });
+}
+
+// Asegurar también capitalización al guardar persona por si se pegó texto
+const origFormatearFiliacionPersona = formatearFiliacionPersona;
+formatearFiliacionPersona = function(per) {
+  const copia = {
+    ...per,
+    nombre: capitalizarPrimeraPalabra(per.nombre),
+    padre: capitalizarPrimeraPalabra(per.padre),
+    madre: capitalizarPrimeraPalabra(per.madre),
+    domicilio: capitalizarPrimeraPalabra(per.domicilio),
+  };
+  return origFormatearFiliacionPersona(copia);
+};
 
 // Redactar minuta jurídica con IA (sin filiaciones sensibles)
 function formatearFechaActuacion(valorDatetimeLocal) {
@@ -1179,11 +1308,11 @@ btnExportWord.addEventListener("click", async () => {
         properties: {
           page: {
             margin: {
-              top: 2220,
+              top: 3354,
               right: 1134,
               bottom: 1701,
               left: 1134,
-              header: 360,
+              header: 1494,
               footer: 1134,
             },
           },
