@@ -295,16 +295,19 @@
           🎤 Dictar (voz)
         </button>
         <button type="button" id="btnGenerarLocal" class="btn secondary">
-          ⚡ Borrador local (gratis, sin clave)
+          ⚡ Redacción estructurada local (gratis)
         </button>
         <button type="button" id="btnGenerarIA" class="btn accent">
           ✨ Generar minuta con IA
         </button>
       </div>
+      <p class="hint-text">
+        El modo local no utiliza IA ni envía datos fuera del dispositivo. El modo Gemini sí envía el relato anonimizado a Google; los datos personales que hayas introducido en las fichas y las matrículas se reinsertan después en este dispositivo. Revisa y elimina del dictado cualquier dato personal adicional que no quieras transmitir.
+      </p>
       <div id="iaStatus" class="status-box hidden" role="status"></div>
 
       <div class="field">
-        <label for="minutaFinal">Minuta redactada por la IA (editable; formato final pendiente de ajustar)</label>
+        <label for="minutaFinal">Minuta redactada (editable; revisa siempre antes de firmar o remitir)</label>
         <textarea
           id="minutaFinal"
           rows="12"
@@ -334,13 +337,16 @@
     <div class="modal-content">
       <h3>Configuración de IA (Local)</h3>
       <p class="modal-help">
-        Tu clave se guarda únicamente en este dispositivo (<code>localStorage</code>) y nunca se sube a GitHub.
+        Tu clave se guarda en este dispositivo (<code>localStorage</code>). No se incorpora al repositorio, pero el navegador la utiliza para conectar directamente con Google Gemini.
       </p>
       <div class="field">
         <label>Proveedor IA</label>
         <input type="text" value="Gemini (Google) · Nivel gratuito (AI Studio)" readonly />
-        <small id="detectedProviderBadge" class="hint-text">Solo Gemini gratuito (sin facturación obligatoria)</small>
+        <small id="detectedProviderBadge" class="hint-text">Gemini AI Studio puede ofrecer cuota gratuita sujeta a límites y disponibilidad; no es uso ilimitado ni una garantía permanente de coste cero.</small>
       </div>
+      <p class="hint-text">
+        Importante: aunque se oculten los datos identificativos de las fichas, el texto dictado puede contener otros datos personales o información policial sensible. Utiliza Gemini solo si las normas de tu organización y la autorización aplicable lo permiten. No introduzcas datos reales en servicios externos sin autorización.
+      </p>
       <div class="field">
         <label for="apiKeyInput">API Key de Gemini (AIza...)</label>
         <input type="password" id="apiKeyInput" placeholder="Pega aquí tu API Key de Gemini" />

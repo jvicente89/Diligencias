@@ -832,55 +832,68 @@ btnGenerarIA.addEventListener("click", async () => {
     return;
   }
 
-  const filiacionesDetalle = personas.length
-    ? personas
-        .map((per, idx) => {
-          const fil = formatearFiliacionTextoPlano(per);
-          return `${idx + 1}. Condición: ${per.rol} | Filiación completa: ${fil}`;
-        })
-        .join("\n")
-    : "Ninguna persona identificada.";
+  // Seudonimiza los datos identificativos antes de enviar el relato a Gemini.
+  // Las filiaciones y matrículas se reinsertan en este dispositivo tras recibir la redacción.
+  const sustituciones = [];
+  const personasIA = personas.map((per, idx) => {
+    const token = `[PERSONA_${idx + 1}]`;
+    [per.nombre, per.dni, per.domicilio, per.telefono].forEach((valor) => {
+      if (String(valor || "").trim()) sustituciones.push({ valor: String(valor).trim(), token });
+    });
+    return `${token}: condición ${per.rol || "no especificada"}.`;
+  });
+  const vehiculosIA = vehiculos.map((veh, idx) => {
+    const token = `[MATRICULA_${idx + 1}]`;
+    if (String(veh.matricula || "").trim()) {
+      sustituciones.push({ valor: String(veh.matricula).trim(), token });
+    }
+    return `- ${token}: ${veh.marca || "marca no indicada"} ${veh.modelo || ""}, color ${veh.color || "no indicado"}.`;
+  });
+
+  // Sustituye primero las cadenas más largas para evitar coincidencias parciales.
+  let dictadoAnonimizado = dictado;
+  sustituciones.sort((a, b) => b.valor.length - a.valor.length).forEach(({ valor, token }) => {
+    const escaped = valor.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    dictadoAnonimizado = dictadoAnonimizado.replace(new RegExp(escaped, "gi"), token);
+  });
 
   const contexto = [
-    `SIRE: ${numSireEl.value.trim() || "—"}`,
-    `${modoDocumento === "informe" ? "Tarea del informe" : "Tipo de delito / diligencia"}: ${tipoDelitoTexto}`,
-    `Fecha actuación: ${formatearFechaActuacion(fechaActuacionEl.value)}`,
-    `Lugar: ${lugarHechosEl.value.trim() || "—"}`,
-    `Indicativos: ${obtenerIndicativosTexto()}`,
-    `Agentes (NIP/NIF): ${obtenerNipsTexto()}`,
-    `Nº personas identificadas: ${personas.length}`,
-    `Personas identificadas (integrar OBLIGATORIAMENTE en el relato cuando se mencionen o identifiquen):\n${filiacionesDetalle}`,
-    `Nº vehículos: ${vehiculos.length}`,
-    vehiculos.length
-      ? "Vehículos:\n" +
-        vehiculos
-          .map((v) => `- Matrícula: ${v.matricula || "—"} | ${v.marca || ""} ${v.modelo || ""} | Color: ${v.color || "—"} | Obs: ${v.obs || "—"}`)
-          .join("\n")
-      : "Vehículos: ninguno",
-    `Efectos: ${efectosIntervenidosEl.value.trim() || "—"}`,
-    `Normativa: ${normativaRefEl.value.trim() || "—"}`,
+    `${modoDocumento === "informe" ? "Tarea del informe" : "Tipo de diligencia"}: ${tipoDelitoTexto}`,
+    `Personas que pueden aparecer en el relato (conservar literalmente sus marcadores):\n${personasIA.join("\n") || "No se han facilitado personas identificadas."}`,
+    `Vehículos (conservar literalmente los marcadores de matrícula):\n${vehiculosIA.join("\n") || "Ninguno."}`,
+    `Efectos: ${efectosIntervenidosEl.value.trim() || "No constan."}`,
+    `Normativa indicada por el usuario: ${normativaRefEl.value.trim() || "No indicada."}`,
   ].join("\n");
 
   const { p1, p2 } = construirParrafosCabeceraDiligencia();
   const prompt =
-    `Redacta ${modoDocumento === "informe" ? "un informe" : "una diligencia a prevención"} de Policía Local de Valencia. ` +
-    "OBLIGATORIO: Comienza EXACTAMENTE con estos dos párrafos literales:\n" +
-    p1 + "\n\n" + p2 + "\n\n" +
-    "A continuación, desarrolla el relato objetivo a partir del dictado de la intervención y los datos estructurados. " +
-    "Reglas OBLIGATORIAS:\n" +
-    "1) Respeta estrictamente los hechos dictados y no inventes datos; usa '[NO CONSTA]' si falta información.\n" +
-    "2) Cada vez que el dictado mencione a una persona, quién dice ser, requirente, testigo, identificado o implicado, INCORPORA DENTRO DE LA MINUTA su condición y su filiación completa tal como figura en 'Personas identificadas' (nombre, documento, fecha de nacimiento en letras, domicilio, teléfono y observaciones si constan, omitiendo solo los datos vacíos). No dejes la filiación fuera del relato.\n" +
-    "3) Tercera persona impersonal y orden sintáctico claro.\n" +
-    "4) No añadas firmas al final (se añaden automáticamente con los NIP). Sin saludos ni comentarios.\n\n" +
-    "Datos estructurados:\n" + contexto +
-    "\n\nDictado de la intervención:\n" + dictado;
+    `Redacta ${modoDocumento === "informe" ? "un informe" : "una diligencia a prevención"} de Policía Local de Valencia, en español formal y jurídico-administrativo. ` +
+    "Redacta únicamente el cuerpo narrativo, porque la cabecera oficial se incorporará localmente después. " +
+    "Reglas obligatorias:\n" +
+    "1) Limítate estrictamente a los hechos relatados; no inventes actuaciones, indicios, declaraciones, horas, normas ni conclusiones. Si falta un dato relevante, indica '[NO CONSTA]'.\n" +
+    "2) Conserva sin alterar todos los marcadores entre corchetes, como [PERSONA_1] y [MATRICULA_1]. No intentes deducir su contenido.\n" +
+    "3) Ordena cronológicamente los hechos, separa requerimiento, llegada, comprobaciones, manifestaciones y actuaciones cuando consten, y usa párrafos claros.\n" +
+    "4) Emplea tercera persona y estilo objetivo, preciso e impersonal. Diferencia hechos observados directamente de manifestaciones de terceros.\n" +
+    "5) No califiques jurídicamente los hechos más allá de la categoría indicada ni afirmes culpabilidad. No inventes artículos legales.\n" +
+    "6) No añadas cabecera, firmas, saludos, explicaciones ni comentarios.\n\n" +
+    "Datos no identificativos de contexto:\n" + contexto +
+    "\n\nDictado de la intervención (algunos datos identificativos conocidos han sido sustituidos por marcadores):\n" + dictadoAnonimizado;
 
   try {
     const proveedorActivo = resolverProveedorActivo(apiKey);
     const txt = await llamarProveedorTexto(prompt);
     if (!txt) throw new Error("Respuesta vacía de la IA.");
-    minutaFinalEl.value = txt.trim();
-    setStatus(`Minuta redactada con ${nombreProveedor(proveedorActivo)}. Revísala antes de exportar.`, "ok");
+    let cuerpo = txt.trim();
+    sustituciones.forEach(({ valor, token }) => {
+      // Los marcadores de persona se sustituyen por la filiación completa solo en el dispositivo.
+      const idx = Number(token.match(/PERSONA_(\d+)/)?.[1]) - 1;
+      const reemplazo = token.startsWith("[PERSONA_") && personas[idx]
+        ? `${personas[idx].rol || "Persona identificada"}: ${formatearFiliacionTextoPlano(personas[idx])}`
+        : valor;
+      cuerpo = cuerpo.split(token).join(reemplazo);
+    });
+    minutaFinalEl.value = `${p1}\n\n${p2}\n\n${cuerpo}`.trim();
+    setStatus(`Minuta redactada con ${nombreProveedor(proveedorActivo)}. Se han protegido localmente los datos de las fichas; revisa el resultado antes de exportar.`, "ok");
   } catch (err) {
     setStatus(`Error: ${err.message}`, "error");
   } finally {
@@ -1130,15 +1143,22 @@ async function liberarWakeLock() {
 
 function construirBorradorLocalMinuta() {
   const { p1, p2 } = construirParrafosCabeceraDiligencia();
-  const lines = [p1, "", p2, ""];
+  const lines = [p1, "", p2, "", "RELATO DE LOS HECHOS:"];
 
   const dictado = (dictadoIntervencionEl.value || "").trim();
   if (dictado) {
-    lines.push(dictado, "");
+    // Solo mejora la presentación: no altera ni completa el contenido del dictado.
+    const relato = dictado
+      .replace(/\s+/g, " ")
+      .replace(/\s*([.!?])\s*/g, "$1\n")
+      .trim();
+    lines.push(relato, "");
+  } else {
+    lines.push("[NO CONSTA RELATO DE LA INTERVENCIÓN]", "");
   }
 
   if (personas.length) {
-    lines.push("Personas identificadas:");
+    lines.push("PERSONAS IDENTIFICADAS:");
     personas.forEach((per) => {
       lines.push(`- ${per.rol}: ${formatearFiliacionTextoPlano(per)}`);
     });
@@ -1146,18 +1166,18 @@ function construirBorradorLocalMinuta() {
   }
 
   if (vehiculos.length) {
-    lines.push("Vehículos implicados:");
+    lines.push("VEHÍCULOS RELACIONADOS:");
     vehiculos.forEach((veh) => {
-      lines.push(`- ${veh.matricula || "SIN PLACA"}: ${veh.marca || ""} ${veh.modelo || ""} (${veh.color || "—"}) ${veh.obs || ""}`.trim());
+      lines.push(`- Matrícula: ${veh.matricula || "[NO CONSTA]"}; vehículo: ${[veh.marca, veh.modelo].filter(Boolean).join(" ") || "[NO CONSTA]"}; color: ${veh.color || "[NO CONSTA]"}. ${veh.obs || ""}`.trim());
     });
     lines.push("");
   }
 
   if ((efectosIntervenidosEl.value || "").trim()) {
-    lines.push(`Efectos intervenidos: ${efectosIntervenidosEl.value.trim()}`);
+    lines.push(`EFECTOS INTERVENIDOS: ${efectosIntervenidosEl.value.trim()}`, "");
   }
   if ((normativaRefEl.value || "").trim()) {
-    lines.push(`Normativa de referencia: ${normativaRefEl.value.trim()}`);
+    lines.push(`NORMATIVA / DILIGENCIAS COMPLEMENTARIAS: ${normativaRefEl.value.trim()}`);
   }
 
   return lines.join("\n").trim();
@@ -1167,7 +1187,7 @@ if (btnGenerarLocalEl) {
   btnGenerarLocalEl.addEventListener("click", () => {
     const draft = construirBorradorLocalMinuta();
     minutaFinalEl.value = draft;
-    setStatus("Borrador local generado (0 € · sin API Key). Revísalo y exporta a Word.", "ok");
+    setStatus("Borrador estructurado local generado (0 € y sin enviar datos a una IA). Revísalo y exporta a Word.", "ok");
   });
 }
 
