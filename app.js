@@ -798,11 +798,23 @@ function formatearAgentesConNip() {
   return partes.slice(0, -1).join(", ") + " y " + partes[partes.length - 1];
 }
 
+function formatearFechaConDiaDosDigitos(fechaObj) {
+  if (!fechaObj || Number.isNaN(fechaObj.getTime())) return "";
+  const dia = String(fechaObj.getDate()).padStart(2, "0");
+  const mes = MESES_LETRAS[fechaObj.getMonth()] || "";
+  const anio = fechaObj.getFullYear();
+  return `${dia} de ${mes} de ${anio}`;
+}
+
 function construirParrafosCabeceraDiligencia(origen = document.getElementById("origenAviso").value) {
   const fechaInicioObj = parsearFechaCreacionTexto(fechaCreacionEl.value);
-  const fechaInicioStr = fechaInicioObj
-    ? `${formatearFechaEnLetras(fechaInicioObj)} ${formatearHoraALas(fechaInicioObj)}`
-    : (fechaCreacionEl.value || "[FECHA INICIO AUTO]");
+  let fechaInicioStr = "[FECHA INICIO AUTO]";
+  if (fechaInicioObj) {
+    const horaInicio = fechaInicioObj.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+    const fechaInicio = formatearFechaConDiaDosDigitos(fechaInicioObj);
+    fechaInicioStr = `siendo las ${horaInicio} horas del día ${fechaInicio}`;
+  }
+
   const dependencia = (dependenciaTxtEl?.value || "").trim() || "7ª Comisaría de Proximidad de Policía Local de Valencia sita en Plaza Semana Santa Marinera nº 10";
   const agentesTexto = formatearAgentesConNip();
 
@@ -817,7 +829,7 @@ function construirParrafosCabeceraDiligencia(origen = document.getElementById("o
   const indicativosStr = obtenerIndicativosTexto();
   const lugarStr = (lugarHechosEl.value || "").trim() || "[LUGAR DE LOS HECHOS]";
 
-  const p1 = `En Valencia, el ${fechaInicioStr}, en dependencias de la ${dependencia}, ${agentesTexto} por medio de la presente, HACEN CONSTAR:`;
+  const p1 = `En Valencia, ${fechaInicioStr}, en dependencias de la ${dependencia}, ${agentesTexto} por medio de la presente, HACEN CONSTAR:`;
   const p2 = origen === "patrulla"
     ? `Que siendo ${horaServicioStr.replace(/^a /, "")} del servicio del día ${fechaServicioStr} y mientras los agentes anteriormente nombrados realizaban servicio de patrulla con indicativo ${indicativosStr}, se observan en ${lugarStr} los hechos que a continuación se detallan.`
     : `Que siendo ${horaServicioStr.replace(/^a /, "")} del servicio del día ${fechaServicioStr} y mientras los agentes anteriormente nombrados realizaban servicio de patrulla con indicativo ${indicativosStr} desde la sala CISE comisionan a esta dotación policial en ${lugarStr}, informando de los hechos que a continuación se detallan.`;
@@ -1046,6 +1058,13 @@ btnExportWord.addEventListener("click", async () => {
       }),
     ],
   });
+  const ahoraCierre = new Date();
+  const horaCierre = ahoraCierre.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+  const fechaCierre = formatearFechaConDiaDosDigitos(ahoraCierre);
+  const textoCierre = `Sin nada más que añadir a la presente, es firmada por los Agentes actuantes en prueba de conformidad, siendo las ${horaCierre} horas del día ${fechaCierre}, CONSTE Y CERTIFICO.`;
+
+  children.push(p(textoCierre));
+
   const firmas = nips.map((nip) => `AGENTE ${nip.replace(/^NIP\s*/i, "").trim()}`).join("          ");
   if (firmas) children.push(p("", { alignment: AlignmentType.LEFT }));
   children.push(
