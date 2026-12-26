@@ -683,25 +683,25 @@ btnAddVehiculo.addEventListener("click", () => {
   renderVehiculos();
 });
 
-// Primera palabra siempre en mayúscula (sin alterar el resto si ya escribió mayúsculas/siglas)
-function capitalizarPrimeraPalabra(texto) {
+// Primera letra de TODAS las palabras siempre en mayúscula (nombres compuestos, apellidos y direcciones)
+function capitalizarTodasLasPalabras(texto) {
   const s = String(texto || "");
   if (!s) return "";
-  return s.replace(/^(\s*)(\p{L})/u, (_, espacios, letra) => espacios + letra.toUpperCase());
+  return s.replace(/(^|[\s.,;:/\-–—()«»"'¿¡ºª]+)(\p{L})/gu, (_, sep, letra) => sep + letra.toUpperCase());
 }
 
 [personaNombreEl, personaPadreEl, personaMadreEl, personaDomicilioEl].forEach((el) => {
   if (!el) return;
   el.addEventListener("input", () => {
     const pos = el.selectionStart;
-    const nuevo = capitalizarPrimeraPalabra(el.value);
+    const nuevo = capitalizarTodasLasPalabras(el.value);
     if (el.value !== nuevo) {
       el.value = nuevo;
       if (typeof pos === "number") el.setSelectionRange(pos, pos);
     }
   });
   el.addEventListener("blur", () => {
-    el.value = capitalizarPrimeraPalabra(el.value.trim());
+    el.value = capitalizarTodasLasPalabras(el.value.trim());
   });
 });
 
@@ -915,15 +915,15 @@ if (vehModeloEl && vehModelosDropdownEl) {
   });
 }
 
-// Asegurar también capitalización al guardar persona por si se pegó texto
+// Asegurar también capitalización de todas las palabras al guardar/formatear persona
 const origFormatearFiliacionPersona = formatearFiliacionPersona;
 formatearFiliacionPersona = function(per) {
   const copia = {
     ...per,
-    nombre: capitalizarPrimeraPalabra(per.nombre),
-    padre: capitalizarPrimeraPalabra(per.padre),
-    madre: capitalizarPrimeraPalabra(per.madre),
-    domicilio: capitalizarPrimeraPalabra(per.domicilio),
+    nombre: capitalizarTodasLasPalabras(per.nombre),
+    padre: capitalizarTodasLasPalabras(per.padre),
+    madre: capitalizarTodasLasPalabras(per.madre),
+    domicilio: capitalizarTodasLasPalabras(per.domicilio),
   };
   return origFormatearFiliacionPersona(copia);
 };
@@ -1240,14 +1240,25 @@ btnExportWord.addEventListener("click", async () => {
   const minutaTxt = (minutaFinalEl.value || "").replace(/\*\*/g, "");
 
   if (vehiculos.length && !minutaTxt.includes("Vehículos implicados:")) {
+    const esValorVacio = (val) => {
+      const limpio = String(val || "").trim();
+      return !limpio || limpio === "—" || limpio === "-";
+    };
+
     children.push(p("VEHÍCULOS IMPLICADOS:", { bold: true, alignment: AlignmentType.LEFT }));
     vehiculos.forEach((veh) => {
-      children.push(
-        p(
-          `- Matrícula: ${veh.matricula || "—"} | ${veh.marca || ""} ${veh.modelo || ""} | Color: ${veh.color || "—"} | Obs: ${veh.obs || "—"}`,
-          { alignment: AlignmentType.LEFT }
-        )
-      );
+      const partes = [];
+      const matricula = String(veh.matricula || "").trim();
+      const marcaModelo = [veh.marca, veh.modelo].map((x) => String(x || "").trim()).filter(Boolean).join(" ");
+
+      if (matricula) partes.push(`Matrícula: ${matricula}`);
+      if (marcaModelo) partes.push(marcaModelo);
+      if (!esValorVacio(veh.color)) partes.push(`Color: ${String(veh.color).trim()}`);
+      if (!esValorVacio(veh.obs)) partes.push(`Obs: ${String(veh.obs).trim()}`);
+
+      if (partes.length) {
+        children.push(p(`- ${partes.join(", ")}`, { alignment: AlignmentType.LEFT }));
+      }
     });
   }
 
@@ -1308,11 +1319,11 @@ btnExportWord.addEventListener("click", async () => {
         properties: {
           page: {
             margin: {
-              top: 3354,
+              top: 2787,
               right: 1134,
               bottom: 1701,
               left: 1134,
-              header: 1494,
+              header: 927,
               footer: 1134,
             },
           },
@@ -1402,9 +1413,25 @@ function construirBorradorLocalMinuta() {
   }
 
   if (vehiculos.length) {
+    const esValorVacio = (val) => {
+      const limpio = String(val || "").trim();
+      return !limpio || limpio === "—" || limpio === "-" || /^\[no consta\]$/i.test(limpio);
+    };
+
     lines.push("VEHÍCULOS RELACIONADOS:");
     vehiculos.forEach((veh) => {
-      lines.push(`- Matrícula: ${veh.matricula || "[NO CONSTA]"}; vehículo: ${[veh.marca, veh.modelo].filter(Boolean).join(" ") || "[NO CONSTA]"}; color: ${veh.color || "[NO CONSTA]"}. ${veh.obs || ""}`.trim());
+      const partes = [];
+      const matricula = String(veh.matricula || "").trim();
+      const marcaModelo = [veh.marca, veh.modelo].map((x) => String(x || "").trim()).filter(Boolean).join(" ");
+
+      if (matricula) partes.push(`Matrícula: ${matricula}`);
+      if (marcaModelo) partes.push(marcaModelo);
+      if (!esValorVacio(veh.color)) partes.push(`Color: ${String(veh.color).trim()}`);
+      if (!esValorVacio(veh.obs)) partes.push(`Obs: ${String(veh.obs).trim()}`);
+
+      if (partes.length) {
+        lines.push(`- ${partes.join(", ")}`);
+      }
     });
     lines.push("");
   }
