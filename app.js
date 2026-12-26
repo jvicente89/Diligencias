@@ -138,42 +138,31 @@ const dependenciaTxtEl = document.getElementById("dependenciaTxt");
 
 // Catálogo de delitos (Código Penal / diligencias policiales) para autocompletado
 const DELITOS_CATALOGO = [
-  "Homicidio / Asesinato (tentativa o consumado)",
+  
   "Lesiones",
   "Maltrato en el ámbito familiar / Violencia de género",
   "Amenazas",
   "Coacciones",
-  "Detención ilegal / Secuestro",
-  "Agresión sexual",
+  "Intento de Suicidio",
   "Omisión del deber de socorro",
   "Allanamiento de morada",
   "Usurpación de inmueble",
   "Hurto",
   "Hurto multirreincidente / Delito leve de hurto",
-  "Robo con fuerza en las cosas",
-  "Robo con violencia o intimidación",
-  "Robo y hurto de uso de vehículo",
   "Estafa",
   "Apropiación indebida",
   "Daños",
   "Defraudación de fluido eléctrico o análogas",
   "Contra la salud pública / Tráfico de drogas",
-  "Contra la seguridad vial - Exceso de velocidad",
-  "Contra la seguridad vial - Conducción bajo influencia de alcohol o drogas",
-  "Contra la seguridad vial - Negativa a pruebas de alcoholemia/tóxicos",
-  "Contra la seguridad vial - Conducción temeraria",
-  "Contra la seguridad vial - Conducción sin permiso / pérdida de vigencia",
   "Falsedad documental",
   "Usurpación de estado civil",
   "Contra la Administración de Justicia / Quebrantamiento de condena",
-  "Atentado a agente de la autoridad",
   "Resistencia o desobediencia grave a agente de la autoridad",
   "Desórdenes públicos",
   "Tenencia, tráfico o depósito de armas o explosivos",
   "Incendio / Riesgo de incendio",
   "Contra los recursos naturales y el medio ambiente",
   "Maltrato o abandono animal",
-  "Prevención de seguridad ciudadana (LO 4/2015)"
 ];
 
 // Actuaciones para informes, agrupadas por categoría
