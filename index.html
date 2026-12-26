@@ -138,7 +138,6 @@
           🪪 Foto DNI (OCR Local sin subir)
         </label>
         <input type="file" id="camDniInput" accept="image/*" capture="environment" class="hidden" />
-        <button type="button" id="btnAddPersona" class="btn secondary">+ Añadir persona</button>
       </div>
       <small class="hint-text">
         Consejo RGPD: el OCR local intenta leer texto/MRZ sin enviar la foto a la IA. Revisa siempre nombre, DNI y domicilio.
@@ -187,6 +186,10 @@
           <label for="personaObs">Observaciones (opcional)</label>
           <input type="text" id="personaObs" placeholder="Ej. Colaborador, sin incidencias" />
         </div>
+      </div>
+
+      <div class="camera-bar mt-10">
+        <button type="button" id="btnAddPersona" class="btn secondary">+ Añadir persona</button>
       </div>
 
       <div id="personasList" class="records-list" aria-live="polite"></div>
