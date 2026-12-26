@@ -1042,7 +1042,7 @@ async function llamarProveedorTexto(prompt) {
 }
 
 btnGenerarIA.addEventListener("click", async () => {
-  const apiKey = localStorage.getItem(API_KEY_STORAGE);
+  const apiKey = (localStorage.getItem(API_KEY_STORAGE) || "").trim();
   if (!apiKey) {
     setStatus("Guarda primero tu API Key en «Ajustes IA».", "warn");
     settingsModal.classList.remove("hidden");
@@ -1099,7 +1099,7 @@ btnGenerarIA.addEventListener("click", async () => {
     "Reglas obligatorias:\n" +
     "1) Limítate estrictamente a los hechos relatados; no inventes actuaciones, indicios, declaraciones, horas ni normas.\n" +
     "2) IMPORTANTE SOBRE FILIACIONES: Cada marcador [PERSONA_1], [PERSONA_2], etc. se sustituirá automáticamente por una filiación extensa (nombre, padres, DNI, nacimiento, domicilio y teléfono). Por tanto, usa [PERSONA_X] UNA ÚNICA VEZ en toda la minuta, en la primera ocasión en que intervenga esa persona, integrado de forma natural (ej.: «identificando como víctima a [PERSONA_1], y como presunto agresor a [PERSONA_2]»).\n" +
-    "3) En TODAS las menciones posteriores de esa misma persona dentro del relato, NO vuelvas a escribir [PERSONA_X]; usa [NOMBRE_1], [NOMBRE_2], etc., o bien su rol («la víctima», «el agresor», «el requirente») para que la lectura sea fluida y jurídica.\n" +
+    "3) En TODAS las menciones posteriores de esa misma persona dentro del relato, NO vuelvas a escribir [PERSONA_X]; usa [NOMBRE_1], [NOMBRE_2], etc. (que se sustituirán automáticamente por Sr./Sra. + primer apellido) para que la lectura sea fluida y jurídica.\n" +
     "4) Los marcadores [MATRICULA_1], etc. deben ir en el lugar del relato donde se mencione el vehículo.\n" +
     "5) La cabecera ya indica fecha, dependencia, agentes, indicativo y lugar. Empieza directamente por lo observado o actuado al llegar al lugar, sin repetir la comisión de sala.\n" +
     "6) Ordena cronológicamente los hechos en párrafos claros, diferenciando lo observado por los agentes de lo manifestado por las partes. No pongas etiquetas como '[NO CONSTA]' salvo que sea imprescindible; si no hay testigos, simplemente no los menciones.\n" +
@@ -1113,12 +1113,33 @@ btnGenerarIA.addEventListener("click", async () => {
     if (!txt) throw new Error("Respuesta vacía de la IA.");
     let cuerpo = txt.trim();
 
-    // Reemplaza cada persona: 1ª vez -> filiación completa; siguientes veces -> solo nombre
+    function formatearTratamientoApellido(persona) {
+      const nombreCompleto = (persona.nombre || "").trim();
+      if (!nombreCompleto) return formatearFiliacionTextoPlano(persona);
+      const partes = nombreCompleto.split(/\s+/);
+      let apellido = "";
+      if (partes.length >= 4) {
+        apellido = partes[2];
+      } else if (partes.length === 3) {
+        apellido = partes[1];
+      } else if (partes.length === 2) {
+        apellido = partes[1];
+      } else {
+        apellido = partes[0];
+      }
+      const contexto = `${persona.rol || ""} ${persona.obs || ""} ${cuerpo}`.toLowerCase();
+      const esMujer = /\b(sra\.?|señora|mujer|femenina|perjudicada|denunciante|víctima|detenida|implicada)\b/i.test(contexto) &&
+        !/\b(sr\.?|señor|varón|hombre|perjudicado|denunciado|detenido|implicado)\b/i.test(contexto);
+      const prefijo = esMujer ? "Sra." : "Sr.";
+      return `${prefijo} ${apellido}`.trim();
+    }
+
+    // Reemplaza cada persona: 1ª vez -> filiación completa; siguientes veces -> Sr./Sra. + primer apellido
     personas.forEach((persona, idx) => {
       const tokenCompleto = `[PERSONA_${idx + 1}]`;
       const tokenNombre = `[NOMBRE_${idx + 1}]`;
       const filiacionCompleta = formatearFiliacionTextoPlano(persona);
-      const soloNombre = (persona.nombre || "").trim() || filiacionCompleta;
+      const tratamientoApellido = formatearTratamientoApellido(persona);
 
       let primeraVez = true;
       cuerpo = cuerpo.split(tokenCompleto).reduce((acc, parte, i) => {
@@ -1127,10 +1148,10 @@ btnGenerarIA.addEventListener("click", async () => {
           primeraVez = false;
           return acc + filiacionCompleta + parte;
         }
-        return acc + soloNombre + parte;
+        return acc + tratamientoApellido + parte;
       }, "");
 
-      cuerpo = cuerpo.split(tokenNombre).join(soloNombre);
+      cuerpo = cuerpo.split(tokenNombre).join(tratamientoApellido);
     });
 
     // Reemplaza matrículas
@@ -1368,11 +1389,11 @@ btnExportWord.addEventListener("click", async () => {
         properties: {
           page: {
             margin: {
-              top: 2787,
+              top: 1580,
               right: 1134,
               bottom: 1701,
               left: 1134,
-              header: 927,
+              header: 400,
               footer: 1134,
             },
           },
