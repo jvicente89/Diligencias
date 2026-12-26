@@ -17,7 +17,7 @@ function nombreProveedor() {
 }
 
 function modeloPorDefecto() {
-  return "gemini-2.5-flash";
+  return "gemini-3.5-flash-lite";
 }
 
 // Tema claro / oscuro
@@ -390,7 +390,7 @@ setFechaInicio();
 // Modal ajustes
 btnSettings.addEventListener("click", () => {
   apiKeyInput.value = localStorage.getItem(API_KEY_STORAGE) || "";
-  apiModelInput.value = localStorage.getItem(API_MODEL_STORAGE) || "";
+  apiModelInput.value = localStorage.getItem(API_MODEL_STORAGE) || modeloPorDefecto();
   actualizarBadgeDeteccion();
   settingsModal.classList.remove("hidden");
 });
@@ -840,7 +840,7 @@ btnGenerarIA.addEventListener("click", async () => {
     [per.nombre, per.dni, per.domicilio, per.telefono].forEach((valor) => {
       if (String(valor || "").trim()) sustituciones.push({ valor: String(valor).trim(), token });
     });
-    return `${token}: condición ${per.rol || "no especificada"}.`;
+    return `${token}: persona con condición «${per.rol || "no especificada"}». Cuando aparezca en el relato, inserta este marcador en el punto exacto en que se la menciona por primera vez.`;
   });
   const vehiculosIA = vehiculos.map((veh, idx) => {
     const token = `[MATRICULA_${idx + 1}]`;
@@ -871,11 +871,13 @@ btnGenerarIA.addEventListener("click", async () => {
     "Redacta únicamente el cuerpo narrativo, porque la cabecera oficial se incorporará localmente después. " +
     "Reglas obligatorias:\n" +
     "1) Limítate estrictamente a los hechos relatados; no inventes actuaciones, indicios, declaraciones, horas, normas ni conclusiones. Si falta un dato relevante, indica '[NO CONSTA]'.\n" +
-    "2) Conserva sin alterar todos los marcadores entre corchetes, como [PERSONA_1] y [MATRICULA_1]. No intentes deducir su contenido.\n" +
-    "3) Ordena cronológicamente los hechos, separa requerimiento, llegada, comprobaciones, manifestaciones y actuaciones cuando consten, y usa párrafos claros.\n" +
-    "4) Emplea tercera persona y estilo objetivo, preciso e impersonal. Diferencia hechos observados directamente de manifestaciones de terceros.\n" +
-    "5) No califiques jurídicamente los hechos más allá de la categoría indicada ni afirmes culpabilidad. No inventes artículos legales.\n" +
-    "6) No añadas cabecera, firmas, saludos, explicaciones ni comentarios.\n\n" +
+    "2) Los marcadores [PERSONA_1], [PERSONA_2], etc. representan a personas reales cuyos datos completos se incorporarán después en este dispositivo. NO los dejes como etiquetas ni crees un apartado de filiaciones: coloca cada marcador dentro del párrafo y en el momento narrativo en que esa persona interviene por primera vez, integrado gramaticalmente en la frase. La condición de cada persona figura en el contexto.\n" +
+    "3) Para cada persona, menciona su condición y coloca su marcador una sola vez, en su primera aparición, de forma natural (por ejemplo: «la persona requirente [PERSONA_1] manifestó…» (el marcador se sustituye por nombre y datos de filiación)). Después utiliza referencias breves como «la requirente», «la víctima», «el testigo» o el apellido si consta; no repitas la filiación.\n" +
+    "4) Los marcadores [MATRICULA_1], etc. deben permanecer exactamente en el lugar del relato donde se mencione ese vehículo. No los agrupes en una lista aparte.\n" +
+    "5) La cabecera ya contiene la fecha, dependencia, agentes, indicativos y, si procede, que la dotación fue comisionada por Sala CISE. NO repitas esos datos ni vuelvas a escribir fórmulas como «se recibe llamada de Sala CISE», «se comisiona a esta dotación» o equivalentes. Empieza directamente por los hechos concretos posteriores al aviso: motivo, llegada, comprobaciones, manifestaciones y actuaciones. No dupliques el inicio de la minuta.\n" +
+    "6) Ordena cronológicamente los hechos, usa párrafos claros y diferencia lo observado directamente de lo manifestado por terceros. Emplea tercera persona y estilo objetivo, preciso e impersonal.\n" +
+    "7) No califiques jurídicamente los hechos más allá de la categoría indicada ni afirmes culpabilidad. No inventes artículos legales, hechos, actuaciones ni datos.\n" +
+    "8) Devuelve únicamente el cuerpo narrativo, sin título, cabecera, apartado de personas, listado de filiaciones, firmas ni comentarios.\n\n" +
     "Datos no identificativos de contexto:\n" + contexto +
     "\n\nDictado de la intervención (algunos datos identificativos conocidos han sido sustituidos por marcadores):\n" + dictadoAnonimizado;
 
@@ -887,9 +889,12 @@ btnGenerarIA.addEventListener("click", async () => {
     sustituciones.forEach(({ valor, token }) => {
       // Los marcadores de persona se sustituyen por la filiación completa solo en el dispositivo.
       const idx = Number(token.match(/PERSONA_(\d+)/)?.[1]) - 1;
-      const reemplazo = token.startsWith("[PERSONA_") && personas[idx]
-        ? `${personas[idx].rol || "Persona identificada"}: ${formatearFiliacionTextoPlano(personas[idx])}`
-        : valor;
+      const persona = token.startsWith("[PERSONA_") ? personas[idx] : null;
+      let reemplazo = valor;
+      if (persona) {
+        // La IA redacta la condición y la sintaxis; aquí solo se inserta la filiación real.
+        reemplazo = formatearFiliacionTextoPlano(persona);
+      }
       cuerpo = cuerpo.split(token).join(reemplazo);
     });
     minutaFinalEl.value = `${p1}\n\n${p2}\n\n${cuerpo}`.trim();
