@@ -483,42 +483,54 @@ nipInputEl.addEventListener("keydown", (e) => {
 });
 
 // Listas de personas y vehículos
-function detectarTipoDocumento(docRaw) {
+function detectarTipoDocumento(docRaw, esEmpresa = false) {
   const limpio = (docRaw || "").trim().toUpperCase().replace(/\s+/g, "");
   if (!limpio) return null;
+  if (/^(CIF|NIF)[:\s-]?/i.test(docRaw || "")) {
+    const val = docRaw.replace(/^(CIF|NIF)[:\s-]*/i, "").trim().toUpperCase();
+    return { tipo: esEmpresa ? "CIF" : "NIF", valor: val };
+  }
+  if (/^[ABCDEFGHJNPQRSUVW][0-9]{7}[0-9A-J]$/.test(limpio)) {
+    return { tipo: "CIF", valor: limpio };
+  }
   if (/^[XYZ][0-9]{7}[A-Z]$/.test(limpio)) return { tipo: "NIE", valor: limpio };
   if (/^[0-9]{8}[A-Z]$/.test(limpio)) return { tipo: "DNI", valor: limpio };
   if (/^(PAS|PASAPORTE)[:\s-]?/i.test(docRaw || "")) {
     return { tipo: "Pasaporte", valor: docRaw.replace(/^(PAS|PASAPORTE)[:\s-]*/i, "").trim().toUpperCase() };
   }
   if (/^[A-Z]{2,3}[0-9]{5,7}$/.test(limpio)) return { tipo: "Pasaporte", valor: limpio };
-  return { tipo: "Documento", valor: docRaw.trim().toUpperCase() };
+  return { tipo: esEmpresa ? "CIF" : "Documento", valor: docRaw.trim().toUpperCase() };
 }
 
 function formatearFiliacionPersona(per) {
+  const esEmpresa = /empresa/i.test(per.rol || "") || per.tipoEntidad === "empresa";
   const partes = [];
   const nombre = (per.nombre || "").trim();
   if (nombre) partes.push(`**${nombre}**`);
 
-  const docInfo = detectarTipoDocumento(per.dni);
+  const docInfo = detectarTipoDocumento(per.dni, esEmpresa);
   if (docInfo && docInfo.valor) {
     partes.push(`con ${docInfo.tipo} **${docInfo.valor}**`);
   }
 
-  const nac = formatearNacimientoEnLetras(per.nacimiento);
-  if (nac) partes.push(`nacido el ${nac}`);
+  if (!esEmpresa) {
+    const nac = formatearNacimientoEnLetras(per.nacimiento);
+    if (nac) partes.push(`nacido el ${nac}`);
+  }
 
   const dom = (per.domicilio || "").trim();
   if (dom) partes.push(`con domicilio en ${dom}`);
 
-  const padre = (per.padre || "").trim();
-  const madre = (per.madre || "").trim();
-  if (padre && madre) {
-    partes.push(`hijo de ${padre} y de ${madre}`);
-  } else if (padre) {
-    partes.push(`hijo de ${padre}`);
-  } else if (madre) {
-    partes.push(`hijo de ${madre}`);
+  if (!esEmpresa) {
+    const padre = (per.padre || "").trim();
+    const madre = (per.madre || "").trim();
+    if (padre && madre) {
+      partes.push(`hijo de ${padre} y de ${madre}`);
+    } else if (padre) {
+      partes.push(`hijo de ${padre}`);
+    } else if (madre) {
+      partes.push(`hijo de ${madre}`);
+    }
   }
 
   const tel = formatearTelefonoConEspacios(per.telefono);
@@ -575,14 +587,43 @@ if (personaTelefonoEl) {
   });
 }
 
+if (personaRolEl && ![...personaRolEl.options].some((o) => /empresa/i.test(o.value) || /empresa/i.test(o.textContent))) {
+  const optEmp = document.createElement("option");
+  optEmp.value = "Empresa";
+  optEmp.textContent = "Empresa";
+  personaRolEl.appendChild(optEmp);
+}
+
+function actualizarCamposEntidadFiliacion() {
+  const esEmpresa = /empresa/i.test(personaRolEl?.value || "");
+  if (personaDniEl) {
+    personaDniEl.placeholder = esEmpresa ? "CIF de la empresa (ej. B12345678)" : "DNI / NIE / Pasaporte";
+  }
+  if (personaNombreEl) {
+    personaNombreEl.placeholder = esEmpresa ? "Razón social / Nombre de la empresa" : "Nombre y apellidos";
+  }
+  [personaPadreEl, personaMadreEl, personaNacimientoEl].forEach((el) => {
+    if (!el) return;
+    const wrap = el.closest(".field, .form-group, label") || el.parentElement;
+    if (wrap) wrap.style.display = esEmpresa ? "none" : "";
+  });
+}
+
+if (personaRolEl) {
+  personaRolEl.addEventListener("change", actualizarCamposEntidadFiliacion);
+  actualizarCamposEntidadFiliacion();
+}
+
 btnAddPersona.addEventListener("click", () => {
+  const esEmpresa = /empresa/i.test(personaRolEl.value || "");
   const p = {
     rol: personaRolEl.value,
+    tipoEntidad: esEmpresa ? "empresa" : "persona",
     dni: personaDniEl.value.trim(),
     nombre: personaNombreEl.value.trim(),
-    padre: personaPadreEl ? personaPadreEl.value.trim() : "",
-    madre: personaMadreEl ? personaMadreEl.value.trim() : "",
-    nacimiento: personaNacimientoEl ? personaNacimientoEl.value.trim() : "",
+    padre: esEmpresa ? "" : (personaPadreEl ? personaPadreEl.value.trim() : ""),
+    madre: esEmpresa ? "" : (personaMadreEl ? personaMadreEl.value.trim() : ""),
+    nacimiento: esEmpresa ? "" : (personaNacimientoEl ? personaNacimientoEl.value.trim() : ""),
     domicilio: personaDomicilioEl.value.trim(),
     telefono: personaTelefonoEl ? personaTelefonoEl.value.trim() : "",
     obs: personaObsEl.value.trim(),
@@ -1000,22 +1041,49 @@ btnExportWord.addEventListener("click", async () => {
   const sireTexto = `SIRE: ${numSireEl.value.trim() || "—"}`;
   const logoBytes = base64ABytes(LOGO_BASE64);
 
-  // Logo a la izquierda y SIRE a la derecha, centrado en altura con el logo
+  // Logo a la izquierda y SIRE a la derecha en tabla sin bordes (evita solapamientos o bloques grises)
+  const { Table, TableRow, TableCell, WidthType, BorderStyle, VerticalAlign } = window.docx;
+  const noBorder = { style: BorderStyle.NONE, size: 0, color: "auto" };
   const headerDoc = new Header({
     children: [
-      new Paragraph({
-        alignment: AlignmentType.RIGHT,
-        spacing: { before: 334, after: 334, line: 240 },
-        children: [
-          new ImageRun({
-            data: logoBytes,
-            transformation: { width: 185, height: 63 },
-            floating: {
-              horizontalPosition: { relative: "page", offset: 720090 },
-              verticalPosition: { relative: "page", offset: 228600 },
-            },
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: [
+          new TableRow({
+            children: [
+              new TableCell({
+                width: { size: 65, type: WidthType.PERCENTAGE },
+                verticalAlign: VerticalAlign.CENTER,
+                borders: { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder },
+                children: [
+                  new Paragraph({
+                    alignment: AlignmentType.LEFT,
+                    spacing: { before: 0, after: 0, line: 240 },
+                    children: [
+                      new ImageRun({
+                        data: logoBytes,
+                        transformation: { width: 185, height: 63 },
+                      }),
+                    ],
+                  }),
+                ],
+              }),
+              new TableCell({
+                width: { size: 35, type: WidthType.PERCENTAGE },
+                verticalAlign: VerticalAlign.CENTER,
+                borders: { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder },
+                children: [
+                  new Paragraph({
+                    alignment: AlignmentType.RIGHT,
+                    spacing: { before: 0, after: 0, line: 240 },
+                    children: [
+                      new TextRun({ text: sireTexto, font, size, bold: true }),
+                    ],
+                  }),
+                ],
+              }),
+            ],
           }),
-          new TextRun({ text: sireTexto, font, size, bold: true }),
         ],
       }),
     ],
@@ -1077,6 +1145,25 @@ btnExportWord.addEventListener("click", async () => {
       children: [new TextRun({ text: firmas, font, size, bold: true })],
     })
   );
+
+  if (personas.length) {
+    children.push(p("", { alignment: AlignmentType.LEFT }));
+    children.push(p("FILIACIONES (BORRADOR PARA REVISAR / BORRAR):", { bold: true, alignment: AlignmentType.LEFT, size: 20 }));
+    personas.forEach((per) => {
+      children.push(
+        new Paragraph({
+          alignment: AlignmentType.LEFT,
+          spacing: { after: 80, line: 240 },
+          children: [
+            new TextRun({ text: `${per.rol || "Implicado"}: `, font, size: 20, bold: true }),
+            ...tramosConNegrita(formatearFiliacionTextoPlano(per)).map(
+              (t) => new TextRun({ text: t.text, font, size: 20, bold: t.bold })
+            ),
+          ],
+        })
+      );
+    });
+  }
 
   const doc = new Document({
     sections: [
