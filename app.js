@@ -500,11 +500,6 @@ function formatearFiliacionPersona(per) {
   const nombre = (per.nombre || "").trim();
   if (nombre) partes.push(`**${nombre}**`);
 
-  const padre = (per.padre || "").trim();
-  const madre = (per.madre || "").trim();
-  if (padre) partes.push(`hijo de ${padre}`);
-  if (madre) partes.push(`y de ${madre}`);
-
   const docInfo = detectarTipoDocumento(per.dni);
   if (docInfo && docInfo.valor) {
     partes.push(`con ${docInfo.tipo} **${docInfo.valor}**`);
@@ -515,6 +510,16 @@ function formatearFiliacionPersona(per) {
 
   const dom = (per.domicilio || "").trim();
   if (dom) partes.push(`con domicilio en ${dom}`);
+
+  const padre = (per.padre || "").trim();
+  const madre = (per.madre || "").trim();
+  if (padre && madre) {
+    partes.push(`hijo de ${padre} y de ${madre}`);
+  } else if (padre) {
+    partes.push(`hijo de ${padre}`);
+  } else if (madre) {
+    partes.push(`hijo de ${madre}`);
+  }
 
   const tel = formatearTelefonoConEspacios(per.telefono);
   const obs = (per.obs || "").trim();
