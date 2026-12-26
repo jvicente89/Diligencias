@@ -220,7 +220,6 @@
           🚗 Foto Vehículo (IA: placa, marca, modelo)
         </label>
         <input type="file" id="camVehiculoInput" accept="image/*" capture="environment" class="hidden" />
-        <button type="button" id="btnAddVehiculo" class="btn secondary">+ Añadir vehículo</button>
       </div>
 
       <div class="grid-4 mt-10">
@@ -244,6 +243,10 @@
       <div class="field">
         <label for="vehObs">Observaciones del vehículo</label>
         <input type="text" id="vehObs" placeholder="Ej. Estacionado en doble fila, ITV..." />
+      </div>
+
+      <div class="camera-bar mt-10">
+        <button type="button" id="btnAddVehiculo" class="btn secondary">+ Añadir vehículo</button>
       </div>
 
       <div id="vehiculosList" class="records-list" aria-live="polite"></div>
