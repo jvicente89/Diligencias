@@ -1344,8 +1344,9 @@ if (btnDictarVozEl) {
   });
 }
 
-// v28: Guardado y recuperación en localStorage + Supabase (misma cuenta que index (1).html)
+// v29: Guardado y recuperación en localStorage + Supabase (misma cuenta que index (1).html) + Historial
 const DRAFT_STORAGE = "plv_diligencias_draft_v1";
+const HISTORY_STORAGE = "plv_diligencias_history_v1";
 const SUPABASE_URL = "https://ngqtslgwdsheylvoavwr.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_6KbSluEorCdma37xYIhNcQ_dzDONYyN";
 const DILIGENCIAS_SALA = "diligencias_prevencion";
@@ -1355,6 +1356,13 @@ const sb = window.supabase
   : null;
 
 const btnGuardarBorradorEl = document.getElementById("btnGuardarBorrador");
+const btnVerGuardadasEl = document.getElementById("btnVerGuardadas");
+const savedModalEl = document.getElementById("savedModal");
+const btnCloseSavedModalEl = document.getElementById("btnCloseSavedModal");
+const savedListEl = document.getElementById("savedList");
+const savedSearchEl = document.getElementById("savedSearch");
+const btnRefreshSavedEl = document.getElementById("btnRefreshSaved");
+
 const authGateEl = document.getElementById("authGate");
 const mainContainerEl = document.querySelector("main.container");
 const authEmailEl = document.getElementById("authEmail");
@@ -1365,6 +1373,7 @@ const cloudUserLabelEl = document.getElementById("cloudUserLabel");
 const authGateStatusEl = document.getElementById("authGateStatus");
 
 let currentCloudUser = null;
+let historialCache = [];
 
 function setAuthGateStatus(msg, tipo = "info") {
   if (!authGateStatusEl) return;
@@ -1410,9 +1419,52 @@ function serializarBorrador() {
   };
 }
 
+function leerHistorialLocal() {
+  try {
+    const raw = localStorage.getItem(HISTORY_STORAGE);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function guardarHistorialLocal(arr) {
+  try {
+    localStorage.setItem(HISTORY_STORAGE, JSON.stringify(arr.slice(0, 100)));
+  } catch (_) {}
+}
+
+function construirClaveRegistro(payload) {
+  const sire = (payload.numSire || "").trim();
+  const base = sire ? `sire_${sire}` : `fecha_${(payload.fechaCreacion || payload.savedAt || "").slice(0, 16)}`;
+  return `${payload.modo || "diligencia"}_${base}`;
+}
+
+function upsertHistorialLocal(payload) {
+  const clave = construirClaveRegistro(payload);
+  const actual = leerHistorialLocal().filter((item) => item.clave !== clave);
+  actual.unshift({
+    id: clave,
+    clave,
+    source: "local",
+    savedAt: payload.savedAt || new Date().toISOString(),
+    modo: payload.modo || "diligencia",
+    numSire: payload.numSire || "",
+    tipoActuacion: payload.tipoActuacion || "",
+    lugarHechos: payload.lugarHechos || "",
+    borrador: payload,
+  });
+  guardarHistorialLocal(actual);
+  return actual;
+}
+
 async function guardarBorradorEnSupabase(payload) {
   if (!sb || !currentCloudUser) return false;
-  const { error } = await sb
+  const clave = construirClaveRegistro(payload);
+  const salaRegistro = `${DILIGENCIAS_SALA}__${clave}`;
+
+  const { error: errBorrador } = await sb
     .from("diligencias_borradores")
     .upsert(
       {
@@ -1424,7 +1476,21 @@ async function guardarBorradorEnSupabase(payload) {
       },
       { onConflict: "user_id,sala" }
     );
-  if (error) throw error;
+  if (errBorrador) throw errBorrador;
+
+  const { error: errHist } = await sb
+    .from("diligencias_borradores")
+    .upsert(
+      {
+        user_id: currentCloudUser.id,
+        sala: salaRegistro,
+        num_sire: payload.numSire || null,
+        borrador: payload,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id,sala" }
+    );
+  if (errHist) throw errHist;
   return true;
 }
 
@@ -1452,11 +1518,174 @@ async function cargarBorradorDesdeSupabase() {
   }
 }
 
+async function obtenerHistorialCombinado() {
+  const mapa = new Map();
+  for (const item of leerHistorialLocal()) {
+    mapa.set(item.clave, { ...item, source: "local" });
+  }
+
+  if (sb && currentCloudUser) {
+    try {
+      const { data, error } = await sb
+        .from("diligencias_borradores")
+        .select("sala, num_sire, borrador, updated_at")
+        .eq("user_id", currentCloudUser.id)
+        .like("sala", `${DILIGENCIAS_SALA}__%`)
+        .order("updated_at", { ascending: false })
+        .limit(100);
+      if (!error && Array.isArray(data)) {
+        for (const row of data) {
+          const payload = row.borrador || {};
+          const clave = row.sala.replace(`${DILIGENCIAS_SALA}__`, "") || construirClaveRegistro(payload);
+          const prev = mapa.get(clave);
+          const rowMs = Date.parse(row.updated_at || payload.savedAt || 0) || 0;
+          const prevMs = prev ? (Date.parse(prev.savedAt || 0) || 0) : -1;
+          if (!prev || rowMs >= prevMs) {
+            mapa.set(clave, {
+              id: clave,
+              clave,
+              sala: row.sala,
+              source: "nube",
+              savedAt: row.updated_at || payload.savedAt || new Date().toISOString(),
+              modo: payload.modo || "diligencia",
+              numSire: row.num_sire || payload.numSire || "",
+              tipoActuacion: payload.tipoActuacion || "",
+              lugarHechos: payload.lugarHechos || "",
+              borrador: payload,
+            });
+          } else {
+            prev.source = "nube+local";
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  const lista = Array.from(mapa.values()).sort(
+    (a, b) => (Date.parse(b.savedAt || 0) || 0) - (Date.parse(a.savedAt || 0) || 0)
+  );
+  historialCache = lista;
+  return lista;
+}
+
+function aplicarBorradorEnFormulario(data) {
+  if (!data || typeof data !== "object") return;
+  if (numSireEl && typeof data.numSire === "string") numSireEl.value = data.numSire;
+  if (fechaCreacionEl && data.fechaCreacion) fechaCreacionEl.value = data.fechaCreacion;
+  if (fechaActuacionEl && typeof data.fechaActuacion === "string") fechaActuacionEl.value = data.fechaActuacion;
+  if (lugarHechosEl && typeof data.lugarHechos === "string") lugarHechosEl.value = data.lugarHechos;
+  if (dependenciaTxtEl && typeof data.dependenciaTxt === "string") dependenciaTxtEl.value = data.dependenciaTxt;
+  cambiarModo(data.modo);
+  document.getElementById("origenAviso").value = data.origenAviso || "sala";
+  if (tipoActuacionEl && typeof data.tipoActuacion === "string") tipoActuacionEl.value = data.tipoActuacion;
+  if (piePaginaDestinoEl && typeof data.piePaginaDestino === "string") piePaginaDestinoEl.value = data.piePaginaDestino;
+  if (dictadoIntervencionEl && typeof data.dictadoIntervencion === "string") dictadoIntervencionEl.value = data.dictadoIntervencion;
+  if (minutaFinalEl && typeof data.minutaFinal === "string") minutaFinalEl.value = data.minutaFinal;
+
+  indicativos = Array.isArray(data.indicativos) ? [...data.indicativos] : [];
+  nips = Array.isArray(data.nips) ? [...data.nips] : [];
+  personas = Array.isArray(data.personas) ? data.personas.map((p) => ({ ...p })) : [];
+  vehiculos = Array.isArray(data.vehiculos) ? data.vehiculos.map((v) => ({ ...v })) : [];
+
+  renderChips(indicativos, indicativosListEl);
+  renderChips(nips, nipsListEl);
+  renderPersonas();
+  renderVehiculos();
+}
+
+function renderHistorialModal() {
+  if (!savedListEl) return;
+  const q = sinTildes((savedSearchEl?.value || "").trim());
+  const filtrados = q
+    ? historialCache.filter((item) =>
+        sinTildes(
+          `${item.numSire} ${item.tipoActuacion} ${item.lugarHechos} ${item.modo} ${(item.borrador?.indicativos || []).join(" ")}`
+        ).includes(q)
+      )
+    : historialCache;
+
+  savedListEl.innerHTML = "";
+  if (!filtrados.length) {
+    savedListEl.innerHTML = '<p class="hint-text">No hay diligencias o informes guardados que coincidan.</p>';
+    return;
+  }
+
+  filtrados.forEach((item) => {
+    const card = document.createElement("div");
+    card.className = "record-card";
+    card.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap";
+
+    const fechaTxt = item.savedAt
+      ? new Date(item.savedAt).toLocaleString("es-ES", {
+          day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+        })
+      : "—";
+    const tipoEtiqueta = item.modo === "informe" ? "Informe" : "Diligencia";
+    const sireTxt = item.numSire ? `SIRE ${item.numSire}` : "Sin SIRE";
+    const origenBadge = item.source && item.source.includes("nube") ? "☁️ Nube" : "📱 Local";
+
+    const info = document.createElement("div");
+    info.style.cssText = "flex:1;min-width:220px";
+    info.innerHTML = `
+      <div><strong>${tipoEtiqueta} · ${sireTxt}</strong> <small class="hint-text">(${origenBadge} · ${fechaTxt})</small></div>
+      <div class="hint-text">${item.tipoActuacion || "Sin tipo"} · ${item.lugarHechos || "Sin lugar"}</div>
+    `;
+
+    const actions = document.createElement("div");
+    actions.style.cssText = "display:flex;gap:8px";
+
+    const btnLoad = document.createElement("button");
+    btnLoad.type = "button";
+    btnLoad.className = "btn secondary";
+    btnLoad.textContent = "Abrir";
+    btnLoad.addEventListener("click", () => {
+      const payload = { ...item.borrador, savedAt: new Date().toISOString() };
+      localStorage.setItem(DRAFT_STORAGE, JSON.stringify(payload));
+      aplicarBorradorEnFormulario(payload);
+      savedModalEl?.classList.add("hidden");
+      setStatus(`Cargada ${tipoEtiqueta.toLowerCase()} (${sireTxt}).`, "ok");
+    });
+
+    const btnDel = document.createElement("button");
+    btnDel.type = "button";
+    btnDel.textContent = "Borrar";
+    btnDel.addEventListener("click", async () => {
+      const restantes = leerHistorialLocal().filter((x) => x.clave !== item.clave);
+      guardarHistorialLocal(restantes);
+      if (sb && currentCloudUser && item.sala) {
+        try {
+          await sb
+            .from("diligencias_borradores")
+            .delete()
+            .eq("user_id", currentCloudUser.id)
+            .eq("sala", item.sala);
+        } catch (_) {}
+      }
+      await abrirHistorialModal();
+    });
+
+    actions.appendChild(btnLoad);
+    actions.appendChild(btnDel);
+    card.appendChild(info);
+    card.appendChild(actions);
+    savedListEl.appendChild(card);
+  });
+}
+
+async function abrirHistorialModal() {
+  if (!savedModalEl) return;
+  savedModalEl.classList.remove("hidden");
+  if (savedListEl) savedListEl.innerHTML = '<p class="hint-text">Cargando guardadas…</p>';
+  await obtenerHistorialCombinado();
+  renderHistorialModal();
+}
+
 async function guardarBorradorLocal(silencioso = false) {
   let payload = null;
   try {
     payload = serializarBorrador();
     localStorage.setItem(DRAFT_STORAGE, JSON.stringify(payload));
+    upsertHistorialLocal(payload);
   } catch (err) {
     if (!silencioso) {
       setStatus(`No se pudo guardar el borrador local: ${err.message}`, "error");
@@ -1472,12 +1701,12 @@ async function guardarBorradorLocal(silencioso = false) {
           hour: "2-digit",
           minute: "2-digit",
         });
-        setStatus(`Borrador guardado en local y en Supabase a las ${hora}.`, "ok");
+        setStatus(`Guardada en historial local y en Supabase a las ${hora}.`, "ok");
       }
       return;
     } catch (err) {
       if (!silencioso) {
-        setStatus(`Guardado local OK, pero falló Supabase: ${err.message}`, "warn");
+        setStatus(`Guardada en local OK, pero falló Supabase: ${err.message}`, "warn");
       }
       return;
     }
@@ -1488,7 +1717,7 @@ async function guardarBorradorLocal(silencioso = false) {
       hour: "2-digit",
       minute: "2-digit",
     });
-    setStatus(`Borrador guardado en este dispositivo a las ${hora}.`, "ok");
+    setStatus(`Guardada en este dispositivo a las ${hora}.`, "ok");
   }
 }
 
@@ -1498,28 +1727,7 @@ function restaurarBorradorLocal() {
     if (!raw) return;
     const data = JSON.parse(raw);
     if (!data || typeof data !== "object") return;
-
-    if (numSireEl && typeof data.numSire === "string") numSireEl.value = data.numSire;
-    if (fechaCreacionEl && data.fechaCreacion) fechaCreacionEl.value = data.fechaCreacion;
-    if (fechaActuacionEl && typeof data.fechaActuacion === "string") fechaActuacionEl.value = data.fechaActuacion;
-    if (lugarHechosEl && typeof data.lugarHechos === "string") lugarHechosEl.value = data.lugarHechos;
-    if (dependenciaTxtEl && typeof data.dependenciaTxt === "string") dependenciaTxtEl.value = data.dependenciaTxt;
-    cambiarModo(data.modo);
-    document.getElementById("origenAviso").value = data.origenAviso || "sala";
-    if (tipoActuacionEl && typeof data.tipoActuacion === "string") tipoActuacionEl.value = data.tipoActuacion;
-    if (piePaginaDestinoEl && typeof data.piePaginaDestino === "string") piePaginaDestinoEl.value = data.piePaginaDestino;
-    if (dictadoIntervencionEl && typeof data.dictadoIntervencion === "string") dictadoIntervencionEl.value = data.dictadoIntervencion;
-    if (minutaFinalEl && typeof data.minutaFinal === "string") minutaFinalEl.value = data.minutaFinal;
-
-    indicativos = Array.isArray(data.indicativos) ? [...data.indicativos] : [];
-    nips = Array.isArray(data.nips) ? [...data.nips] : [];
-    personas = Array.isArray(data.personas) ? data.personas.map((p) => ({ ...p })) : [];
-    vehiculos = Array.isArray(data.vehiculos) ? data.vehiculos.map((v) => ({ ...v })) : [];
-
-    renderChips(indicativos, indicativosListEl);
-    renderChips(nips, nipsListEl);
-    renderPersonas();
-    renderVehiculos();
+    aplicarBorradorEnFormulario(data);
 
     const tieneAlgo =
       data.numSire || data.lugarHechos || data.tipoActuacion || data.dictadoIntervencion ||
@@ -1542,6 +1750,10 @@ function restaurarBorradorLocal() {
 if (btnGuardarBorradorEl) {
   btnGuardarBorradorEl.addEventListener("click", () => guardarBorradorLocal(false));
 }
+btnVerGuardadasEl?.addEventListener("click", abrirHistorialModal);
+btnCloseSavedModalEl?.addEventListener("click", () => savedModalEl?.classList.add("hidden"));
+btnRefreshSavedEl?.addEventListener("click", abrirHistorialModal);
+savedSearchEl?.addEventListener("input", renderHistorialModal);
 
 btnLimpiar.addEventListener("click", async () => {
   localStorage.removeItem(DRAFT_STORAGE);

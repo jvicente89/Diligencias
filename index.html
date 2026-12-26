@@ -341,6 +341,9 @@
         <button type="button" id="btnGuardarBorrador" class="btn secondary">
           💾 Guardar borrador
         </button>
+        <button type="button" id="btnVerGuardadas" class="btn secondary">
+          📂 Ver guardadas
+        </button>
         <button type="button" id="btnLimpiar" class="btn danger-outline">
           🗑️ Limpiar todo
         </button>
@@ -374,6 +377,22 @@
       <div class="modal-actions">
         <button type="button" id="btnSaveKey" class="btn primary">Guardar</button>
         <button type="button" id="btnCloseModal" class="btn secondary">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Historial de Diligencias Guardadas -->
+  <div id="savedModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content" style="max-width:680px">
+      <h3>Diligencias e informes guardados</h3>
+      <div class="field">
+        <label for="savedSearch">Buscar por SIRE, delito, lugar o indicativo</label>
+        <input type="text" id="savedSearch" placeholder="Ej. 411622, Hurto, 7-50..." />
+      </div>
+      <div id="savedList" class="records-list" style="max-height:420px;overflow:auto"></div>
+      <div class="modal-actions mt-10">
+        <button type="button" id="btnRefreshSaved" class="btn secondary">Actualizar</button>
+        <button type="button" id="btnCloseSavedModal" class="btn primary">Cerrar</button>
       </div>
     </div>
   </div>
