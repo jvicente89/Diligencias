@@ -178,17 +178,8 @@ const DELITOS_CATALOGO = [
 
 // Actuaciones para informes, agrupadas por categoría
 const TAREAS_POR_CATEGORIA = {
-  "Seguridad ciudadana": [
-    "Tenencia o consumo de drogas en vía pública (acta de aprehensión/incautación)",
-    "Porte de armas prohibidas u objetos peligrosos (acta de intervención)",
-    "Falta de respeto y consideración a los agentes",
-    "Desobediencia o resistencia leve / negativa a identificarse",
-    "Alteración de la seguridad o desórdenes leves en vía pública o eventos",
-    "Uso no autorizado de imágenes de agentes",
-    "Pirotecnia o quemas no autorizadas"
-  ],
+  
   "Tráfico y vehículos": [
-    "Accidente de tráfico sin heridos / daños a la vía o mobiliario",
     "Vehículo abandonado (expediente de retirada)",
     "Estacionamiento indebido (vados, plazas PMR, carga y descarga)",
     "Comprobación e inspección de vados",
@@ -227,9 +218,6 @@ const TAREAS_POR_CATEGORIA = {
   "Asistencia y servicios": [
     "Menor en riesgo, absentismo o desamparo (Servicios Sociales / Fiscalía de Menores)",
     "Persona mayor o vulnerable desorientada o en necesidad (Servicios Sociales)",
-    "Fallecimiento natural sin indicios de criminalidad",
-    "Colaboración con bomberos o servicios sanitarios",
-    "Hallazgo de objetos o documentación",
     "Comprobación de residencia o convivencia",
     "Notificación o citación administrativa"
   ]
