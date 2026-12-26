@@ -992,6 +992,55 @@ function construirParrafosCabeceraDiligencia(origen = document.getElementById("o
   return { p1, p2 };
 }
 
+async function llamarProveedorTexto(prompt) {
+  const apiKey = (localStorage.getItem(API_KEY_STORAGE) || "").trim();
+  if (!apiKey) throw new Error("Falta la API Key de Gemini en Ajustes IA.");
+
+  const modeloGuardado = (localStorage.getItem(API_MODEL_STORAGE) || "").trim();
+  const modelosCandidatos = Array.from(
+    new Set([
+      modeloGuardado,
+      modeloPorDefecto(),
+      "gemini-2.5-flash",
+      "gemini-2.0-flash",
+    ].filter(Boolean))
+  );
+
+  let ultimoError = null;
+  for (const modelo of modelosCandidatos) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const resp = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.25 },
+      }),
+    });
+
+    if (!resp.ok) {
+      let detalle = `HTTP ${resp.status}`;
+      try {
+        const errJson = await resp.json();
+        detalle = errJson?.error?.message || detalle;
+      } catch (_) {}
+      ultimoError = new Error(`${modelo}: ${detalle}`);
+      if (resp.status === 404 || resp.status === 400) continue;
+      throw ultimoError;
+    }
+
+    const data = await resp.json();
+    const texto = (data?.candidates?.[0]?.content?.parts || [])
+      .map((p) => p?.text || "")
+      .join("")
+      .trim();
+    if (texto) return texto;
+    ultimoError = new Error(`${modelo}: respuesta vacía.`);
+  }
+
+  throw ultimoError || new Error("No se pudo obtener respuesta de Gemini.");
+}
+
 btnGenerarIA.addEventListener("click", async () => {
   const apiKey = localStorage.getItem(API_KEY_STORAGE);
   if (!apiKey) {

@@ -635,3 +635,9 @@ textarea:focus {
     grid-template-columns: 1fr;
   }
 }
+
+/* Ajuste de separación vertical del aviso de estado y nota de IA */
+#iaStatus.status-box {
+  margin-top: 6px;
+  margin-bottom: 8px;
+}
