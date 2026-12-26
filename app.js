@@ -735,7 +735,7 @@ function formatearAgentesConNip() {
   return partes.slice(0, -1).join(", ") + " y " + partes[partes.length - 1];
 }
 
-function construirParrafosCabeceraDiligencia() {
+function construirParrafosCabeceraDiligencia(origen = document.getElementById("origenAviso").value) {
   const fechaInicioObj = parsearFechaCreacionTexto(fechaCreacionEl.value);
   const fechaInicioStr = fechaInicioObj
     ? `${formatearFechaEnLetras(fechaInicioObj)} ${formatearHoraALas(fechaInicioObj)}`
@@ -755,7 +755,9 @@ function construirParrafosCabeceraDiligencia() {
   const lugarStr = (lugarHechosEl.value || "").trim() || "[LUGAR DE LOS HECHOS]";
 
   const p1 = `En Valencia, el ${fechaInicioStr}, en dependencias de la ${dependencia}, ${agentesTexto} por medio de la presente, HACEN CONSTAR:`;
-  const p2 = `Que siendo ${horaServicioStr.replace(/^a /, "")} del servicio del día ${fechaServicioStr} y mientras los agentes anteriormente nombrados realizaban servicio de patrulla con indicativo ${indicativosStr} desde la sala CISE comisionan a esta dotación policial en ${lugarStr}, informando de los hechos que a continuación se detallan.`;
+  const p2 = origen === "patrulla"
+    ? `Que siendo ${horaServicioStr.replace(/^a /, "")} del servicio del día ${fechaServicioStr} y mientras los agentes anteriormente nombrados realizaban servicio de patrulla con indicativo ${indicativosStr}, se observan en ${lugarStr} los hechos que a continuación se detallan.`
+    : `Que siendo ${horaServicioStr.replace(/^a /, "")} del servicio del día ${fechaServicioStr} y mientras los agentes anteriormente nombrados realizaban servicio de patrulla con indicativo ${indicativosStr} desde la sala CISE comisionan a esta dotación policial en ${lugarStr}, informando de los hechos que a continuación se detallan.`;
   return { p1, p2 };
 }
 
@@ -891,12 +893,13 @@ btnExportWord.addEventListener("click", async () => {
   const font = "Times New Roman";
   const size = 24;
 
+  const esInforme = modoDocumento === "informe";
   const p = (texto, opts = {}) =>
     new Paragraph({
       alignment: opts.alignment || AlignmentType.JUSTIFIED,
       spacing: { after: 150, line: 276 },
       children: tramosConNegrita(texto).map(
-        (t) => new TextRun({ text: t.text, font, size, bold: !!opts.bold || t.bold })
+        (t) => new TextRun({ text: t.text, font, size: opts.size || size, bold: !!opts.bold || t.bold })
       ),
     });
 
@@ -929,7 +932,7 @@ btnExportWord.addEventListener("click", async () => {
   const children = [
     p(modoDocumento === "informe"
       ? `INFORME${tipoActuacionEl.value.trim() ? ": " + delitoMayus : ""}.`
-      : `DILIGENCIAS A PREVENCIÓN POR ${delitoMayus}.`, { bold: true, alignment: AlignmentType.LEFT }),
+      : `DILIGENCIAS A PREVENCIÓN POR ${delitoMayus}.`, esInforme ? { bold: true, alignment: AlignmentType.CENTER, size: 28 } : { bold: true, alignment: AlignmentType.LEFT }),
     p(p1),
     p(p2),
   ];
@@ -966,7 +969,8 @@ btnExportWord.addEventListener("click", async () => {
 
   (minutaFinalEl.value || "").replace(/\*\*/g, "").replace(/Que siendo a las /g, "Que siendo las ").split("\n").forEach((linea) => {
     const t = linea.trim();
-    if (t && t !== p1.trim() && t !== p2.trim()) children.push(p(t));
+    const variantes = ["sala", "patrulla"].map((o) => construirParrafosCabeceraDiligencia(o).p2);
+    if (t && t !== p1.trim() && !variantes.includes(t)) children.push(p(t));
   });
 
   const textoPie = (piePaginaDestinoEl?.value || "").trim() || "A/A COMISARIA POLICIA NACIONAL MARITIMO (Valencia)";
@@ -1035,6 +1039,7 @@ btnLimpiar.addEventListener("click", () => {
   [numSireEl, fechaActuacionEl, lugarHechosEl, tipoActuacionEl, efectosIntervenidosEl, normativaRefEl, personaNacimientoEl, personaTelefonoEl, dictadoIntervencionEl, minutaFinalEl].forEach(
     (el) => (el.value = "")
   );
+  document.getElementById("origenAviso").value = "sala";
   setStatus("");
   setFechaInicio();
 });
@@ -1175,6 +1180,7 @@ function serializarBorrador() {
     dependenciaTxt: dependenciaTxtEl ? dependenciaTxtEl.value : "",
     tipoActuacion: tipoActuacionEl ? tipoActuacionEl.value : "",
     modo: modoDocumento,
+    origenAviso: document.getElementById("origenAviso").value,
     indicativos: [...indicativos],
     nips: [...nips],
     personas: personas.map((p) => ({ ...p })),
@@ -1218,6 +1224,7 @@ function restaurarBorradorLocal() {
     if (lugarHechosEl && typeof data.lugarHechos === "string") lugarHechosEl.value = data.lugarHechos;
     if (dependenciaTxtEl && typeof data.dependenciaTxt === "string") dependenciaTxtEl.value = data.dependenciaTxt;
     cambiarModo(data.modo);
+    document.getElementById("origenAviso").value = data.origenAviso || "sala";
     if (tipoActuacionEl && typeof data.tipoActuacion === "string") tipoActuacionEl.value = data.tipoActuacion;
     if (efectosIntervenidosEl && typeof data.efectosIntervenidos === "string") efectosIntervenidosEl.value = data.efectosIntervenidos;
     if (normativaRefEl && typeof data.normativaRef === "string") normativaRefEl.value = data.normativaRef;
